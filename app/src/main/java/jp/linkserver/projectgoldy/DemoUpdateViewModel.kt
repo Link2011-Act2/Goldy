@@ -133,9 +133,9 @@ internal class DemoUpdateViewModel(app: Application) : AndroidViewModel(app) {
         if (busy || restorationFailed || verified != null || request != null || identity == null) return
         val candidate = pinned ?: metadata.availableUpdate ?: return
         pinned = candidate
-        transfer = UpdateTransferState.Downloading(ApkProgress(0, null, 1))
         operation = viewModelScope.launch {
             try {
+                transfer = UpdateTransferState.Downloading(downloader.initialProgress(candidate.release))
                 verified = coroutineScope {
                     // Conflation bounds UI work; this child cannot outlive the transfer or overwrite Ready.
                     val progress = Channel<ApkProgress>(Channel.CONFLATED)

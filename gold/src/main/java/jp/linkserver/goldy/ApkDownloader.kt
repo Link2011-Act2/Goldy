@@ -66,10 +66,19 @@ class ApkDownloader internal constructor(
         }
     }
 
-    suspend fun savedProgress(release: GitHubRelease): ApkProgress? = transferGate.withLock {
+    suspend fun savedProgress(release: GitHubRelease): ApkProgress? =
+        config.selection.select(release)?.let { savedProgress(release, it) }
+
+    /** Progress before execution starts, including any saved bytes for the selected APK. */
+    suspend fun initialProgress(release: GitHubRelease): ApkProgress {
+        val asset = config.selection.select(release) ?: return ApkProgress(0, null, 1)
+        return savedProgress(release, asset) ?: ApkProgress(0, asset.size, 1)
+    }
+
+    private suspend fun savedProgress(release: GitHubRelease, asset: GitHubAsset): ApkProgress? = transferGate.withLock {
         withResumeStorage(directory) {
-            config.selection.select(release)?.let { asset ->
-                ResumeCheckpoint(directory, config.transferLimit).load(resumeIdentity(config, release, asset), true)?.let { ApkProgress(it.bytes, it.total ?: asset.size, 1) }
+            ResumeCheckpoint(directory, config.transferLimit).load(resumeIdentity(config, release, asset), true)?.let {
+                ApkProgress(it.bytes, it.total ?: asset.size, 1)
             }
         }
     }

@@ -52,11 +52,16 @@ class ResumableTransferTest {
         }
         val config = ApkDownloadConfig(repo, maxAttempts = 1)
         try {
-            try { ApkDownloader(config, dir, inspector, transport).downloadResumable(release); fail("Disconnected transfer") }
+            val first = ApkDownloader(config, dir, inspector, transport)
+            assertEquals(ApkProgress(0, asset.size, 1), first.initialProgress(release))
+            assertEquals(ApkProgress(0, null, 1), first.initialProgress(release.copy(assets = listOf(asset.copy(size = null)))))
+            assertTrue(offsets.isEmpty())
+            try { first.downloadResumable(release); fail("Disconnected transfer") }
             catch (expected: ApkException) { assertEquals(ApkFailure.Network, expected.reason) }
             assertEquals(0, inspections)
             val second = ApkDownloader(config, dir, inspector, transport)
             assertEquals(7L, second.savedProgress(release)!!.bytes)
+            assertEquals(ApkProgress(7, asset.size, 1), second.initialProgress(release))
             val progress = mutableListOf<ApkProgress>()
             val result = second.downloadResumable(release, progress::add)
             assertEquals(listOf(0L, 7L), offsets)

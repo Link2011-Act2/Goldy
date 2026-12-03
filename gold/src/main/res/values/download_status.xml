@@ -1,0 +1,5 @@
+<resources>
+    <string name="goldy_apk_queued">Waiting to download</string>
+    <string name="goldy_apk_waiting_for_network">Waiting for network connection</string>
+    <string name="goldy_apk_downloading">Downloading…</string>
+</resources>

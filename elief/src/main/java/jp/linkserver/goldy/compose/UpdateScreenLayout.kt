@@ -26,6 +26,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import jp.linkserver.goldy.ApkProgress
+import jp.linkserver.goldy.R as GoldR
+import androidx.compose.ui.res.stringResource
 import jp.linkserver.goldy.ApkMetadata
 import jp.linkserver.goldy.GitHubRelease
 
@@ -213,6 +215,12 @@ private fun TransferContent(state: UpdateUiState, s: UpdateStrings, action: (Upd
         return
     }
     when (val transfer = state.transfer) {
+        is UpdateTransferState.Queued -> {
+            OutlinedButton(onClick = { action(UpdateAction.CancelDownload) }, modifier = Modifier.fillMaxWidth()) { Text(s.cancel) }
+            StatusText(stringResource(if (transfer.waitingForNetwork) GoldR.string.goldy_apk_waiting_for_network
+                else GoldR.string.goldy_apk_queued))
+            DownloadProgress(transfer.progress)
+        }
         is UpdateTransferState.Downloading -> {
             OutlinedButton(onClick = { action(UpdateAction.CancelDownload) }, modifier = Modifier.fillMaxWidth()) { Text(s.cancel) }
             StatusText(s.downloading)

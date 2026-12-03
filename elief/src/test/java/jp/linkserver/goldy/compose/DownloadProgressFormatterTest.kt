@@ -6,6 +6,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadProgressFormatterTest {
+    @Test fun knownTotalIsVisibleBeforeAnyBytesArrive() {
+        val progress = ApkProgress(0, 2_842_758, 1)
+        assertEquals("0 B / 2.84 MB · 0.00%", DownloadProgressFormatter.format(progress, Locale.US))
+        assertEquals(0f, DownloadProgressFormatter.fraction(progress)!!, 0f)
+    }
+
     @Test fun decimalUnitsAndTwoDecimalPlaces() {
         val cases = mapOf(0L to "0 B", 999L to "999 B", 1000L to "1.00 KB", 1234L to "1.23 KB",
             999_999L to "1000.00 KB", 1_000_000L to "1.00 MB", 12_340_000L to "12.34 MB",

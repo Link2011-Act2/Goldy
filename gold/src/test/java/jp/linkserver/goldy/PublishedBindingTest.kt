@@ -6,10 +6,11 @@ import org.junit.Test
 class PublishedBindingTest {
     private fun matches(tag: String, name: String, binding: ApkVersionBinding = ApkVersionBindings.Published) =
         binding.matches(release(tag), ApkMetadata("app", name, 1, ApkSigners(emptySet(), false)))
-    @Test fun commonBindingPreservesAllIdentityCharactersAcrossFourApps() {
+    @Test fun publishedBindingPreservesAllIdentityCharacters() {
         val names = listOf("1.2.0-Release", "1.2.0-Beta2", "1.2.0-RC6", "1.2.0-IntDev_rev10", "1.2.0-Release-123", "1.2.0+build.4", "1.2.0")
-        for (binding in listOf(ApkVersionBindings.ShutUp, ApkVersionBindings.NittcScheduler, ApkVersionBindings.GlyphBarty, ApkVersionBindings.BeastLocator)) {
-            for (name in names) { assertTrue(matches("v$name", name, binding)); assertTrue(matches(name, name, binding)) }
+        for (name in names) {
+            assertTrue(matches("v$name", name, ApkVersionBindings.Published))
+            assertTrue(matches(name, name, ApkVersionBindings.Published))
         }
         assertFalse(matches("v1.2.0", "1.2.0", ApkVersionBindings.Exact))
         assertTrue(matches("v1.2.0", "v1.2.0", ApkVersionBindings.Exact))

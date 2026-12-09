@@ -13,9 +13,19 @@ internal enum class LiveTarget(val title: String, val repoName: String) {
 
     val repository get() = GitHubRepository("Link2011-Act2", repoName)
     fun policy() = when (this) {
-        ShutUp -> UpdatePolicies.shutUp()
-        Scheduler -> UpdatePolicies.nittcScheduler()
-        Glyph -> UpdatePolicies.glyphBarty()
+        ShutUp -> UpdatePolicy(
+            id = "demo-shutup",
+            apkSelection = ApkSelectionPolicies.singleOrMatching { it.name.startsWith("shutup_", true) }
+        )
+        Scheduler -> UpdatePolicy(
+            id = "demo-scheduler",
+            releaseFilter = { !it.tag.startsWith("ai-runtime-", true) },
+            apkSelection = ApkSelectionPolicies.singleOrMatching { it.name.startsWith("nittcsc_", true) }
+        )
+        Glyph -> UpdatePolicy(
+            id = "demo-glyph",
+            apkSelection = ApkSelectionPolicies.singleOrMatching { it.name.startsWith("glyphbarty_", true) }
+        )
     }
 }
 
@@ -107,6 +117,7 @@ internal fun comparisonText(outcome: CheckOutcome?): String = when (outcome) {
     CheckOutcome.UpToDate -> "No newer eligible release for the comparison version."
     CheckOutcome.NoPublishedReleases -> "No published releases."
     CheckOutcome.NoEligibleRelease -> "No release matches this channel policy."
+    is CheckOutcome.NoCompatibleApk -> "Newer release ${outcome.release.tag} has no selectable APK (${outcome.reason})."
     CheckOutcome.UnsupportedVersion -> "Enter a version supported by this repository's Gold policy."
     is CheckOutcome.Incomplete -> "Partial catalog: ${outcome.update?.release?.tag ?: "no candidate in fetched pages"}. History may be incomplete."
     is CheckOutcome.Failure -> metadataError(outcome.error)

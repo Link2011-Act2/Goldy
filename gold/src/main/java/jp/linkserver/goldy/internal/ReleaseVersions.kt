@@ -53,19 +53,40 @@ internal fun compareReleaseVersions(remoteTag: String, installedVersion: String)
     return remote.suffix.size.compareTo(installed.suffix.size)
 }
 
-/** Display classification only. Parsing/ordering above is unchanged from ShutUp. */
+/**
+ * Channel classification for update tracks and display.
+ * Ordering in [compareReleaseVersions] is unchanged.
+ * Formal Release/Stable requires either no prerelease suffix or an exact "release"/"stable" suffix.
+ * Contradictory compound suffixes (for example "Release-beta", "Stable-IntDev", or "RC-IntDev")
+ * fail closed as [ReleaseChannel.Unknown].
+ */
 internal fun commonReleaseChannel(value: String): ReleaseChannel {
     val parsed = parseReleaseVersion(value) ?: return ReleaseChannel.Unknown
     val rawSuffix = value.trim().substringBefore('+').substringAfter('-', "")
-    if (rawSuffix.equals("stable", true)) return ReleaseChannel.Stable
-    if (rawSuffix.isNotEmpty() && parsed.suffix.isEmpty() && !rawSuffix.equals("release", true)) return ReleaseChannel.Unknown
-    return when (parsed.suffix.firstOrNull()) {
-        null, "release" -> ReleaseChannel.Release
-        "stable" -> ReleaseChannel.Stable
+    if (rawSuffix.isEmpty() || rawSuffix.equals("release", ignoreCase = true)) return ReleaseChannel.Release
+    if (rawSuffix.equals("stable", ignoreCase = true)) return ReleaseChannel.Stable
+    if (parsed.suffix.isEmpty()) return ReleaseChannel.Unknown
+
+    fun channelOfToken(token: String): ReleaseChannel? = when (token) {
         "intdev", "internal" -> ReleaseChannel.IntDev
         "alpha" -> ReleaseChannel.Alpha
         "beta" -> ReleaseChannel.Beta
         "rc" -> ReleaseChannel.Rc
-        else -> ReleaseChannel.Unknown
+        else -> null
     }
+    fun channelRank(channel: ReleaseChannel): Int = when (channel) {
+        ReleaseChannel.IntDev -> 0
+        ReleaseChannel.Alpha -> 1
+        ReleaseChannel.Beta -> 2
+        ReleaseChannel.Rc -> 3
+        else -> 4
+    }
+
+    val primary = channelOfToken(parsed.suffix.first()) ?: return ReleaseChannel.Unknown
+    val primaryRank = channelRank(primary)
+    for (index in 1 until parsed.suffix.size) {
+        val secondary = channelOfToken(parsed.suffix[index]) ?: continue
+        if (channelRank(secondary) < primaryRank) return ReleaseChannel.Unknown
+    }
+    return primary
 }

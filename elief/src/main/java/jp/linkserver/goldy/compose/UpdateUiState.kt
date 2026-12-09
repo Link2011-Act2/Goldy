@@ -42,6 +42,13 @@ fun GoldyState.toUpdateUiState(
     checking = checking, transfer = transfer, message = message
 )
 
+/** Convenience overload sharing [policy]'s version and APK selection rules. */
+fun GoldyState.toUpdateUiState(
+    policy: UpdatePolicy,
+    transfer: UpdateTransferState = UpdateTransferState.Idle,
+    message: String? = null
+): UpdateUiState = toUpdateUiState(policy.versions, policy.apkSelection, transfer, message)
+
 /** HTTP(S) only, with a host and no credentials. No link is launched by Elief. */
 internal fun safeWebUrl(value: String): Boolean = try {
     val uri = java.net.URI(value)

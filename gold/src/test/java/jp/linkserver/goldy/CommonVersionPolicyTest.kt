@@ -79,25 +79,28 @@ class CommonVersionPolicyTest {
         assertEquals(frozenShutUp("1.0-Preview", "1.0-Alpha"), common.compare("1.0-Preview", "1.0-Alpha"))
     }
 
-    @Test fun channelClassificationUsesParsedTagAndIgnoresMetadataSubstrings() {
+    @Test fun channelClassificationUsesParsedTagAndRejectsCompoundOrContradictoryTags() {
         for ((text, channel) in listOf("1.0-IntDev_rev2" to ReleaseChannel.IntDev,
-            "1.0-Internal" to ReleaseChannel.IntDev, "1.0-Alpha1" to ReleaseChannel.Alpha,
+            "1.0-Internal" to ReleaseChannel.IntDev, "1.0.0-IntDev_RC2" to ReleaseChannel.IntDev,
+            "1.0-Alpha1" to ReleaseChannel.Alpha,
             "1.0-Beta10" to ReleaseChannel.Beta, "1.0-RC2" to ReleaseChannel.Rc,
             "1.0-Stable" to ReleaseChannel.Stable, "1.0-Release" to ReleaseChannel.Release,
             "1.0+beta" to ReleaseChannel.Release, "1.0+build-beta" to ReleaseChannel.Release,
-            "1.0-___" to ReleaseChannel.Unknown, "1.0-notintdev" to ReleaseChannel.Unknown))
+            "1.0+intdev" to ReleaseChannel.Release, "1.0-Release+intdev" to ReleaseChannel.Release,
+            "1.0-___" to ReleaseChannel.Unknown, "1.0-notintdev" to ReleaseChannel.Unknown,
+            "2.0-Release-beta" to ReleaseChannel.Unknown, "2.0-Stable-IntDev" to ReleaseChannel.Unknown,
+            "2.0-Release-123" to ReleaseChannel.Unknown, "2.0-RC-IntDev" to ReleaseChannel.Unknown,
+            "2.0-Beta-IntDev" to ReleaseChannel.Unknown, "2.0-RC-Beta" to ReleaseChannel.Unknown))
             assertEquals(text, channel, common.channel(text, true))
     }
 
-    @Test fun allFourPresetsAndPublicAliasesUseCommonOrdering() {
-        for (policy in listOf(UpdatePolicies.shutUp(), UpdatePolicies.nittcScheduler(), UpdatePolicies.glyphBarty(), UpdatePolicies.beastLocator())) {
-            assertSame(common, policy.versions)
-            assertEquals(1, sign(policy.versions.compare("1.0-IntDev_rev10", "1.0-IntDev_rev2")!!))
-        }
+    @Test fun standardPolicyAndVersionAliasesUseCommonOrdering() {
+        val policy = UpdatePolicies.Standard
+        assertSame(common, policy.versions)
+        assertEquals(ChannelPolicy.InstalledTrack, policy.channels)
+        assertEquals(ReleaseFeed.ListReleases(), policy.feed)
+        assertEquals(1, sign(policy.versions.compare("1.0-IntDev_rev10", "1.0-IntDev_rev2")!!))
         assertSame(common, VersionPolicies.Standard)
-        assertSame(common, VersionPolicies.NittcScheduler)
-        assertSame(common, VersionPolicies.GlyphBarty)
-        assertSame(common, VersionPolicies.BeastLocator)
     }
 
     @Test fun changedLegacyOrderingIsExplicit() {
@@ -113,28 +116,24 @@ class CommonVersionPolicyTest {
 
     @Test fun revisionSelectionAndIntermediateNotesUseTheSharedComparator() {
         val releases = listOf(release("v1.0-IntDev_rev2"), release("v1.0-IntDev_rev10"), release("v1.0-IntDev_rev3"))
-        for (policy in listOf(UpdatePolicies.shutUp(), UpdatePolicies.nittcScheduler(), UpdatePolicies.beastLocator())) {
-            val selected = ReleaseSelector.select(ReleaseCatalog(releases), InstalledVersion("1.0-IntDev_rev0", 1), policy) as CheckOutcome.Available
-            assertEquals("v1.0-IntDev_rev10", selected.update.release.tag)
-            assertEquals(listOf("v1.0-IntDev_rev3", "v1.0-IntDev_rev2"), selected.update.intermediateReleases.map { it.tag })
-        }
+        val selected = ReleaseSelector.select(ReleaseCatalog(releases), InstalledVersion("1.0-IntDev_rev0", 1), UpdatePolicies.Standard) as CheckOutcome.Available
+        assertEquals("v1.0-IntDev_rev10", selected.update.release.tag)
+        assertEquals(listOf("v1.0-IntDev_rev3", "v1.0-IntDev_rev2"), selected.update.intermediateReleases.map { it.tag })
     }
 
-    @Test fun appFiltersAndFeedsRemainSeparateFromOrdering() {
-        assertEquals(ReleaseFeed.Latest, UpdatePolicies.glyphBarty().feed)
-        assertFalse(UpdatePolicies.glyphBarty().intermediateNotes)
-        assertFalse(UpdatePolicies.nittcScheduler().releaseFilter(release("ai-runtime-9")))
-        assertTrue(UpdatePolicies.beastLocator().releaseFilter(release("ai-runtime-9")))
-        assertEquals(ReleaseFeed.ListReleases(30, 1), UpdatePolicies.beastLocator().feed)
-        val unknown = ReleaseSelector.select(ReleaseCatalog(listOf(release("nightly"))), InstalledVersion("1.0", 1), UpdatePolicies.beastLocator())
-        assertEquals(CheckOutcome.UpToDate, unknown)
+    @Test fun hostFilterRemainsSeparateFromOrdering() {
+        val filtered = UpdatePolicy(id = "filtered", releaseFilter = { !it.tag.startsWith("ai-runtime-", true) })
+        assertFalse(filtered.releaseFilter(release("ai-runtime-9")))
+        assertTrue(UpdatePolicies.Standard.releaseFilter(release("ai-runtime-9")))
+        val unknown = ReleaseSelector.select(ReleaseCatalog(listOf(release("nightly"))), InstalledVersion("1.0", 1), UpdatePolicies.Standard)
+        assertEquals(CheckOutcome.NoEligibleRelease, unknown)
     }
 
     @Test fun orderingEqualityNeverAuthenticatesAnApkRelease() {
         val tag = release("v1.0.0-Release")
         val apk = ApkMetadata("example.app", "1.0.0-Stable", 2, ApkSigners(setOf("a".repeat(64)), false))
         assertEquals(0, common.compare(tag.tag, apk.versionName))
-        assertFalse(ApkVersionBindings.ShutUp.matches(tag, apk))
+        assertFalse(ApkVersionBindings.Published.matches(tag, apk))
     }
 
     private fun sign(value: Int) = value.compareTo(0)

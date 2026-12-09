@@ -116,7 +116,14 @@ internal fun UpdateScreenLayout(
                                 }
                                 val history = candidate.intermediateReleases.distinctBy { it.id }
                                 if (history.isNotEmpty()) History(history, presentation, strings, onOpenUrl)
-                                if (!candidate.catalogComplete) Text(strings.incompleteHistory)
+                                if (!candidate.catalogComplete) {
+                                    Text(
+                                        strings.incompleteHistory,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("goldy-incomplete-history")
+                                    )
+                                }
                                 if (state.apkAvailable) ReleaseLink(candidate.release, strings, onOpenUrl)
                             }
                             if (inlineActions) {

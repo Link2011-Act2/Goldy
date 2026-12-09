@@ -9,7 +9,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveDemoViewModelTest {
     private fun release(tag: String = "v2.0.0-Release") = GitHubRelease(1, tag,
-        url = "https://github.com/Link2011-Act2/ShutUp/releases/tag/$tag")
+        url = "https://github.com/Link2011-Act2/ShutUp/releases/tag/$tag",
+        assets = listOf(GitHubAsset(10, "shutup_v200release.apk",
+            "https://github.com/Link2011-Act2/ShutUp/releases/download/$tag/shutup_v200release.apk", 1024, null)))
 
     @Test fun duplicateFetchesAndRepositorySwitchAreGuardedWhileWaiting() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))

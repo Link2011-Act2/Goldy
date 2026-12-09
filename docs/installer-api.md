@@ -18,13 +18,12 @@ Goldyは `jp.linkserver.goldy.GoldyFileProvider` をマージします。authori
 
 ```kotlin
 // Activity/Activity Result launcherを所有するホストのMainスコープで実行します。
-val repository = GitHubRepository("Link2011-Act2", "ShutUp")
-val goldy = Goldy.create(context, GoldyConfig(repository, UpdatePolicies.shutUp()))
-val downloader = ApkDownloader.create(context, ApkDownloadConfig(
-    repository,
-    selection = ApkSelectionPolicies.ShutUp,
-    versionBinding = ApkVersionBindings.ShutUp,
-))
+val config = GoldyConfig(
+    repository = GitHubRepository("owner", "repo"),
+    userAgent = "MyApp/1.0.0"
+)
+val goldy = Goldy.create(context, config)
+val downloader = ApkDownloader.create(context, config.toApkDownloadConfig())
 val installer = ApkInstaller.create(context)
 
 when (val update = goldy.check(CheckTrigger.Manual)) {

@@ -1,8 +1,8 @@
 # 共通バージョン比較と更新通知UI
 
-導入座標は[README](../README.md)を参照してください。以下の例は通知APIを利用できる公開コミットを明示しています。
+導入座標とローカル検証用のオプトイン設定（`-PuseLocalGoldy=true`）については [README](../README.md) を参照してください。以下の例は旧通知API公開コミット時の書式例です（新統一APIは公開後のコミットSHAへ差し替えてください）。
 
-2026-10-25の独立Consumer検証済み実装は `189092a7b9a142e5d432017b5b9ce71404a5758b` です。通常のJitPackリポジトリ設定を使用し、CoreのみならGold、Compose UIを使う場合はGoldを推移依存するEliefを指定します。
+通常のJitPackリポジトリ設定を使用し、CoreのみならGold、Compose UIを使う場合はGoldを推移依存するEliefを指定します。新統一API（`CheckOutcome.NoCompatibleApk` や `UpdateNotificationStrings.noCompatibleApk` を含む）は破壊的変更のため、利用側アプリの再コンパイルが必要です。
 
 ```kotlin
 implementation("com.github.Link2011-Act2.Goldy:gold:189092a7b9a142e5d432017b5b9ce71404a5758b")
@@ -12,7 +12,7 @@ implementation("com.github.Link2011-Act2.Goldy:elief:189092a7b9a142e5d432017b5b9
 
 ## 責務と状態
 
-4アプリ用 `UpdatePolicies.shutUp()/nittcScheduler()/glyphBarty()/beastLocator()` はShutUpを正本とする `VersionPolicies.Common` を使用します。比較とchannel許可・feed・APK選択・tag binding・package/signer/versionCode検査は別契約です。比較の同値性をAPK本人性に利用しないでください。仕様差は [バージョン比較仕様](version-policies.md) を参照してください。
+全ホスト共通で `UpdatePolicies.Standard`（`VersionPolicies.Common`、`ChannelPolicy.InstalledTrack`、`ReleaseFeed.ListReleases()`、`ApkSelectionPolicies.Single`）を使用します。比較とチャンネル許可・リリースフィルター・APK選択・tag binding・package/signer/versionCode 検査はそれぞれ独立した契約です。APK が選択できない場合は `CheckOutcome.NoCompatibleApk` が返され、`availableUpdate` / `notificationUpdate` には公開されません。比較の同値性を APK 本人性に利用しないでください。仕様詳細は [バージョン比較・更新ポリシー仕様](version-policies.md) を参照してください。
 
 | 状態・操作 | 意味 |
 |---|---|

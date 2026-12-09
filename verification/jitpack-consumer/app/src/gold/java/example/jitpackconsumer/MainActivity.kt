@@ -9,7 +9,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val goldy = Goldy.createWithSource(this,
-            GoldyConfig(GitHubRepository("Link2011-Act2", "Goldy"), UpdatePolicies.beastLocator()),
+            GoldyConfig(GitHubRepository("Link2011-Act2", "Goldy")),
             { ReleaseCatalog(emptyList()) })
         val installer = ApkInstaller.create(this)
         val label = TextView(this).apply { text = "${goldy.state.value} / ${installer.permissionStatus()} / " +

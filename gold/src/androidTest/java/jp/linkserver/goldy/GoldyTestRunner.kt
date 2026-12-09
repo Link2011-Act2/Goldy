@@ -204,7 +204,7 @@ class GoldyTestRunner : Instrumentation() {
         val asset = GitHubAsset(647477047, "shutup_v110release.apk", repo.url + "/releases/download/v1.1.0-Release/shutup_v110release.apk", 2878925,
             "sha256:4f567b5cee03217a9c3c5efc11031edf5b6abaff29754022fb74f546e6e21f6b")
         val release = GitHubRelease(415013948, "v1.1.0-Release", url = repo.url + "/releases/tag/v1.1.0-Release", assets = listOf(asset))
-        val config = ApkDownloadConfig(repo, ApkSelectionPolicies.ShutUp, ApkVersionBindings.ShutUp, maxAttempts = 1)
+        val config = ApkDownloadConfig(repo, ApkSelectionPolicies.Single, ApkVersionBindings.Published, maxAttempts = 1)
         val events = mutableListOf<ApkProgress>()
         try { ApkDownloader.create(context, config).download(release) { events.add(it) }; error("Official different package accepted") }
         catch (error: ApkException) { check(error.reason == ApkFailure.PackageMismatch) { "Live transfer failed: " + error.reason + " cause=" + error.cause } }

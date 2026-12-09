@@ -35,8 +35,6 @@ commit; these scripts do not publish the SDK.
 
 - `verify-api-compatibility.py --baseline-dir <old-aars> --output-dir <build-output>`
   compares published JVM descriptors.
-- `verify-version-binary-compatibility.py --baseline-dir <old-aars> --baseline-commit <commit> --stdlib <kotlin-stdlib.jar> --output-dir <build-output>`
-  checks version-policy forwarding APIs with previously compiled clients.
 - `verify-signer-binary-compatibility.py --baseline <old.aar> --current <new.aar> --stdlib <kotlin-stdlib.jar> --output <build-output>`
   checks signer data-class compatibility without assuming a Gradle cache location.
 - `generate-rotation-fixtures.py --java-home <jdk> --android-home <sdk>` creates

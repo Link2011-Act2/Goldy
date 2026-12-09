@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 data class ApkDownloadConfig(
     val repository: GitHubRepository,
     val selection: ApkSelectionPolicy = ApkSelectionPolicies.Single,
-    val versionBinding: ApkVersionBinding = ApkVersionBindings.Exact,
+    val versionBinding: ApkVersionBinding = ApkVersionBindings.Published,
     val maxBytes: Long = 256L * 1024 * 1024,
     val maxAttempts: Int = 3,
     val userAgent: String = "Goldy/0.1.0"
@@ -52,8 +52,7 @@ class ApkDownloader internal constructor(
 
     /** OS/coroutine interruption retains checkpoints. Explicit cancellation must call discardPartial afterwards. */
     suspend fun downloadResumable(release: GitHubRelease, onProgress: (ApkProgress) -> Unit = {}): VerifiedApk = transferGate.withLock {
-        val asset = config.selection.select(release) ?: throw ApkException(ApkFailure.NoAsset)
-        if (asset !in release.assets || asset.id <= 0 || !asset.name.endsWith(".apk", true)) throw ApkException(ApkFailure.NoAsset)
+        val asset = config.selection.selectValid(release) ?: throw ApkException(ApkFailure.NoAsset)
         if (!config.repository.acceptsReleaseUrl(release.url) || !acceptsInitial(release, asset)) throw ApkException(ApkFailure.InvalidUrl)
         if (asset.size != null && (asset.size <= 0 || asset.size > config.transferLimit)) throw ApkException(ApkFailure.TooLarge)
         if (asset.digest != null && !asset.digest.matches(Regex("sha256:[0-9a-fA-F]{64}"))) throw ApkException(ApkFailure.InvalidDigest)
@@ -62,16 +61,16 @@ class ApkDownloader internal constructor(
 
     suspend fun discardPartial(release: GitHubRelease) = transferGate.withLock {
         withResumeStorage(directory) {
-            config.selection.select(release)?.let { ResumeCheckpoint(directory, config.transferLimit).discard(resumeIdentity(config, release, it)) }
+            config.selection.selectValid(release)?.let { ResumeCheckpoint(directory, config.transferLimit).discard(resumeIdentity(config, release, it)) }
         }
     }
 
     suspend fun savedProgress(release: GitHubRelease): ApkProgress? =
-        config.selection.select(release)?.let { savedProgress(release, it) }
+        config.selection.selectValid(release)?.let { savedProgress(release, it) }
 
     /** Progress before execution starts, including any saved bytes for the selected APK. */
     suspend fun initialProgress(release: GitHubRelease): ApkProgress {
-        val asset = config.selection.select(release) ?: return ApkProgress(0, null, 1)
+        val asset = config.selection.selectValid(release) ?: return ApkProgress(0, null, 1)
         return savedProgress(release, asset) ?: ApkProgress(0, asset.size, 1)
     }
 

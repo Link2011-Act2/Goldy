@@ -37,20 +37,14 @@ class GitHubReleaseClient internal constructor(
     }
 
     private suspend fun fetchLocked(): ReleaseCatalog {
-        val feed = config.policy.feed
-        val latest = feed == ReleaseFeed.Latest
-        val list = feed as? ReleaseFeed.ListReleases
-        var url: String? = config.repository.apiUrl +
-            if (latest) "/latest" else "?per_page=" + list!!.perPage + "&page=1"
+        val list = config.policy.feed
+        var url: String? = pageUrl(list, 1)
         var count = 0
         var bytes = 0L
         val releases = linkedMapOf<Long, GitHubRelease>()
-        val seen = mutableSetOf<String>()
-        while (url != null && count < (list?.maxPages ?: 1)) {
+        while (url != null && count < list.maxPages) {
             coroutineContext.ensureActive()
             val requestUrl = url
-            requireApiUrl(requestUrl, list)
-            if (!seen.add(requestUrl)) throw GitHubException(GoldyError.InvalidResponse)
             val cached = pages[requestUrl]
             val headers = mutableMapOf(
                 "Accept" to "application/vnd.github+json", "User-Agent" to config.userAgent,
@@ -62,9 +56,14 @@ class GitHubReleaseClient internal constructor(
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: GitHubException) { throw error }
             catch (_: Exception) { throw GitHubException(GoldyError.Network) }
-            val freshResponse = response.status != 304
             if (response.status == 304) {
-                response = cached?.response ?: throw GitHubException(GoldyError.InvalidResponse)
+                val previous = cached?.response ?: throw GitHubException(GoldyError.InvalidResponse)
+                val headers = previous.headers.toMutableMap()
+                for (name in listOf("ETag", "Link")) response.header(name)?.let { updated ->
+                    headers.keys.removeAll { it.equals(name, ignoreCase = true) }
+                    headers[name] = updated
+                }
+                response = previous.copy(headers = headers)
             } else {
                 if (response.status in 300..399) throw GitHubException(GoldyError.InvalidUrl)
                 if (response.status != 200) throw GitHubException(
@@ -76,50 +75,56 @@ class GitHubReleaseClient internal constructor(
             if (pageBytes > config.maxResponseBytes || bytes > config.maxCatalogBytes) {
                 throw GitHubException(GoldyError.InvalidResponse)
             }
-            val parsed = GitHubReleaseParser.parse(config.repository, response.body, latest, config.policy.allowNameAsTag)
+            val parsed = GitHubReleaseParser.parse(config.repository, response.body)
             parsed.forEach { releases.putIfAbsent(it.id, it) }
             count++
-            url = if (latest) null else nextLink(response.header("Link"))
-            url?.let { requireApiUrl(it, list) }
-            if (freshResponse) {
-                pages.remove(requestUrl)
-                pages[requestUrl] = Page(response.header("ETag"), response)
-                while (pages.values.sumOf { it.response.body.toByteArray(Charsets.UTF_8).size.toLong() } > config.maxCatalogBytes) {
-                    pages.remove(pages.keys.first())
-                }
+            url = nextLink(response.header("Link"))?.let { link ->
+                nextPageUrl(link, list, count + 1)
+            }
+            pages.remove(requestUrl)
+            pages[requestUrl] = Page(response.header("ETag"), response)
+            while (pages.values.sumOf { it.response.body.toByteArray(Charsets.UTF_8).size.toLong() } > config.maxCatalogBytes) {
+                pages.remove(pages.keys.first())
             }
         }
         coroutineContext.ensureActive()
         return ReleaseCatalog(releases.values.toList(), complete = url == null)
     }
 
-    private fun requireApiUrl(value: String, feed: ReleaseFeed.ListReleases?) {
+    private fun pageUrl(feed: ReleaseFeed.ListReleases, page: Int): String =
+        "${config.repository.apiUrl}?per_page=${feed.perPage}&page=$page"
+
+    private fun nextPageUrl(value: String, feed: ReleaseFeed.ListReleases, expectedPage: Int): String {
         try {
             val uri = secureUri(value, "api.github.com")
-            val expected = URI(config.repository.apiUrl).rawPath
-            require(uri.rawFragment == null && safePath(uri.rawPath))
-            if (feed == null) {
-                require(uri.rawPath == expected + "/latest" && uri.rawQuery == null)
-            } else {
-                require(uri.rawPath == expected)
-                val parts = uri.rawQuery.orEmpty().split('&').map { it.split('=', limit = 2) }
-                require(parts.size == 2 && parts.all { it.size == 2 })
-                val query = parts.associate { it[0] to it[1] }
-                require(query.keys == setOf("per_page", "page"))
-                require(query["per_page"]?.toIntOrNull() == feed.perPage)
-                require((query["page"]?.toIntOrNull() ?: 0) > 0)
-            }
+            require(uri.rawFragment == null)
+            require(uri.rawPath == URI(config.repository.apiUrl).rawPath || NUMERIC_RELEASES_PATH.matches(uri.rawPath))
+            val parts = uri.rawQuery.orEmpty().split('&').map { it.split('=', limit = 2) }
+            require(parts.size == 2 && parts.all { it.size == 2 })
+            val query = parts.associate { it[0] to it[1] }
+            require(query.keys == setOf("per_page", "page"))
+            require(query["per_page"] == feed.perPage.toString() && query["page"] == expectedPage.toString())
+            // A numeric path is a pagination hint. Every request uses the configured repository.
+            return pageUrl(feed, expectedPage)
         } catch (_: Exception) { throw GitHubException(GoldyError.InvalidUrl) }
+    }
+
+    private companion object {
+        val LINK_ENTRY = Regex("""<([^>]+)>\s*;\s*rel="([^"]+)"""", RegexOption.IGNORE_CASE)
+        val NUMERIC_RELEASES_PATH = Regex("^/repositories/([1-9][0-9]{0,18})/releases$")
     }
 
     private fun nextLink(header: String?): String? {
         if (header == null) return null
-        val links = Regex("""<([^>]+)>\s*;\s*rel="([^"]+)"""").findAll(header).toList()
-        val next = links.filter { it.groupValues[2] == "next" }
-        if (next.size > 1 || (header.contains("next") && next.isEmpty())) {
-            throw GitHubException(GoldyError.InvalidResponse)
+        var next: String? = null
+        for (entry in header.split(',')) {
+            val link = LINK_ENTRY.matchEntire(entry.trim()) ?: throw GitHubException(GoldyError.InvalidResponse)
+            if (link.groupValues[2].split(' ').any { it.equals("next", ignoreCase = true) }) {
+                if (next != null) throw GitHubException(GoldyError.InvalidResponse)
+                next = link.groupValues[1]
+            }
         }
-        return next.singleOrNull()?.groupValues?.get(1)
+        return next
     }
 
     private fun retryAt(response: HttpResponse): Long? {

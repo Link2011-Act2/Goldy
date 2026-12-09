@@ -28,7 +28,7 @@ No public flag or developer option disables verification. Custom `ApkInspector` 
 
 ## Strict published version binding
 
-`ApkVersionBindings.Exact` is unchanged. `Published` and the four app aliases remove exactly one lowercase `v` immediately before a numeric version, then require exact equality with APK `versionName`. Numeric dotted versions with explicit alphanumeric suffix/build/revision tokens are accepted without a channel whitelist. An uppercase `V` is retained literally; `V1.2.0` can match only `V1.2.0`, never `1.2.0`. Empty/whitespace/control/path values, empty segments and repeated version prefixes are rejected. Case, digit counts, separators, revisions and build values are never normalized. Version ordering equality does not establish APK identity.
+`ApkVersionBindings.Exact` is unchanged. `Published` removes exactly one lowercase `v` immediately before a numeric version, then require exact equality with APK `versionName`. Numeric dotted versions with explicit alphanumeric suffix/build/revision tokens are accepted without a channel whitelist. An uppercase `V` is retained literally; `V1.2.0` can match only `V1.2.0`, never `1.2.0`. Empty/whitespace/control/path values, empty segments and repeated version prefixes are rejected. Case, digit counts, separators, revisions and build values are never normalized. Version ordering equality does not establish APK identity.
 
 ## Verification and reproducibility
 

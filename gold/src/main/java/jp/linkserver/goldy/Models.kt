@@ -38,12 +38,14 @@ data class UpdateCandidate(
 data class ReleaseCatalog(val releases: List<GitHubRelease>, val complete: Boolean = true)
 
 enum class CheckTrigger { Automatic, Manual }
-enum class SelectionMode { HighestVersion, MostRecentlyPublished, GitHubLatest }
+
+enum class ApkSelectionFailure { NoApkAsset, NoMatchingApk, AmbiguousApkAssets, SelectionRejected }
 
 data class DeveloperOptions(
     val ignoreVersionComparison: Boolean = false,
     val ignoreCheckInterval: Boolean = false,
-    val currentVersionOverride: String? = null
+    val currentVersionOverride: String? = null,
+    val ignoreIgnoredVersions: Boolean = false
 )
 
 data class RuntimeOptions(
@@ -57,6 +59,7 @@ sealed interface CheckOutcome {
     data object UpToDate : CheckOutcome
     data object NoPublishedReleases : CheckOutcome
     data object NoEligibleRelease : CheckOutcome
+    data class NoCompatibleApk(val release: GitHubRelease, val reason: ApkSelectionFailure) : CheckOutcome
     data object UnsupportedVersion : CheckOutcome
     data object Disabled : CheckOutcome
     data class Throttled(val retryAtMillis: Long) : CheckOutcome

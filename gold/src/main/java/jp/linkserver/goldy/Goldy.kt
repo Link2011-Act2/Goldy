@@ -32,6 +32,7 @@ class Goldy internal constructor(
     private val checkMutex = Mutex()
     private var options = config.initialOptions
     private var stored = StoredUpdateState()
+    private var catalogOutcome: CheckOutcome? = null
     private var loaded = false
     private var generation = 0L
     @Volatile private var completedChecks = 0L
@@ -40,7 +41,7 @@ class Goldy internal constructor(
     private var hiddenBannerTag: String? = null
 
     suspend fun restoreCachedState(): Unit = withContext(Dispatchers.IO) {
-        stateMutex.withLock { load(); publish(fromCache = true) }
+        stateMutex.withLock { load(); publish(fromCache = true, syncOutcome = true) }
     }
 
     suspend fun check(trigger: CheckTrigger = CheckTrigger.Automatic): CheckOutcome = withContext(Dispatchers.IO) {
@@ -58,10 +59,9 @@ class Goldy internal constructor(
                         completedChecks != observed && lastCheckGeneration == generation -> lastCheckOutcome
                         trigger == CheckTrigger.Automatic && cache != null &&
                             !developer.ignoreCheckInterval &&
-                            !(developer.ignoreVersionComparison && config.policy.previewBypassesInterval) &&
                             now() >= cache.checkedAtMillis &&
                             now() - cache.checkedAtMillis < config.checkInterval.inWholeMilliseconds ->
-                                outcome(cache.catalog, fromCache = true)
+                                cachedOutcome(fromCache = true)
                         else -> null
                     }
                     if (earlyOutcome != null) mutableState.value = state.value.copy(lastOutcome = earlyOutcome)
@@ -79,6 +79,7 @@ class Goldy internal constructor(
                     require(validCatalog(cache.catalog)) { "Invalid cached release metadata" }
                     val result = outcome(catalog)
                     persist(stored.copy(cache = cache, retryAtMillis = null))
+                    catalogOutcome = result
                     publish(fromCache = false, checking = false, result = result)
                     complete(result)
                     result
@@ -110,16 +111,27 @@ class Goldy internal constructor(
     suspend fun updateOptions(value: RuntimeOptions): Unit = withContext(Dispatchers.IO) {
         stateMutex.withLock {
             load()
+            val previous = config.policy.effectiveDeveloper(installed, options)
             options = value
+            val next = config.policy.effectiveDeveloper(installed, value)
+            if (comparisonVersion(previous) != comparisonVersion(next) ||
+                previous.ignoreVersionComparison != next.ignoreVersionComparison) {
+                catalogOutcome = applicableCache()?.let { outcome(it.catalog) }
+            }
             generation++
-            publish(fromCache = true)
+            publish(fromCache = true, syncOutcome = true)
         }
     }
 
-    suspend fun hideBanner(): Unit = stateMutex.withLock {
-        load()
-        hiddenBannerTag = state.value.notificationUpdate?.release?.tag
-        publish(fromCache = true)
+    suspend fun hideBanner(): Unit = withContext(Dispatchers.IO) {
+        stateMutex.withLock {
+            if (!loaded) {
+                load()
+                publish(fromCache = true, syncOutcome = true)
+            }
+            hiddenBannerTag = state.value.notificationUpdate?.release?.tag
+            publish(fromCache = true)
+        }
     }
 
     suspend fun ignoreVersion(tag: String): Unit = withContext(Dispatchers.IO) {
@@ -132,10 +144,12 @@ class Goldy internal constructor(
     }
 
     /** Re-show a temporarily hidden banner; does not reset ignored versions or notification options. */
-    suspend fun showBanner(): Unit = stateMutex.withLock {
-        load()
-        hiddenBannerTag = null
-        publish(fromCache = true)
+    suspend fun showBanner(): Unit = withContext(Dispatchers.IO) {
+        stateMutex.withLock {
+            load()
+            hiddenBannerTag = null
+            publish(fromCache = true)
+        }
     }
 
     suspend fun resetIgnoredVersions(): Unit = withContext(Dispatchers.IO) {
@@ -147,7 +161,15 @@ class Goldy internal constructor(
     }
 
     private suspend fun load() {
-        if (!loaded) { stored = store.read(); loaded = true }
+        if (loaded) return
+        stored = store.read()
+        val cache = applicableCache()
+        if (cache != null && validCatalog(cache.catalog)) {
+            catalogOutcome = outcome(cache.catalog)
+        } else {
+            stored = stored.copy(cache = null)
+        }
+        loaded = true
     }
     private suspend fun persist(next: StoredUpdateState) {
         store.write(next)
@@ -161,38 +183,47 @@ class Goldy internal constructor(
     private fun comparisonVersion(developer: DeveloperOptions): String =
         developer.currentVersionOverride?.trim()?.takeIf { it.isNotEmpty() } ?: installed.name
 
-    private fun applicableCache(): UpdateCache? {
-        val developer = config.policy.effectiveDeveloper(installed, options)
-        return stored.cache?.takeIf {
-            it.repository == config.repository && it.policyId == config.policy.id &&
-                it.installed == installed && it.comparisonVersion == comparisonVersion(developer) &&
-                it.preview == developer.ignoreVersionComparison && validCatalog(it.catalog)
-        }
+    private fun applicableCache(): UpdateCache? = stored.cache?.takeIf {
+        it.repository == config.repository && it.policyId == config.policy.id &&
+            it.installed == installed
     }
     private fun validCatalog(catalog: ReleaseCatalog): Boolean = catalog.releases.all {
         it.id > 0 && it.tag.isNotBlank() && config.repository.acceptsReleaseUrl(it.url) &&
             it.assets.all { asset -> asset.id > 0 && config.repository.acceptsAssetUrl(asset.downloadUrl) }
     }
-    private fun outcome(catalog: ReleaseCatalog, fromCache: Boolean = false): CheckOutcome {
-        val result = ReleaseSelector.select(catalog, installed, config.policy, options)
-        return if (result is CheckOutcome.Available) result.copy(fromCache = fromCache) else result
+    private fun outcome(catalog: ReleaseCatalog) = ReleaseSelector.select(catalog, installed, config.policy, options)
+    private fun cachedOutcome(fromCache: Boolean): CheckOutcome? = when (val selected = catalogOutcome) {
+        is CheckOutcome.Available -> selected.copy(fromCache = fromCache)
+        else -> selected
     }
-    private fun publish(fromCache: Boolean, checking: Boolean = state.value.checking, result: CheckOutcome? = state.value.lastOutcome) {
+    private fun publish(
+        fromCache: Boolean,
+        checking: Boolean = state.value.checking,
+        result: CheckOutcome? = null,
+        syncOutcome: Boolean = false
+    ) {
         val cache = applicableCache()
-        val selected = cache?.let { outcome(it.catalog, fromCache) }
+        val selected = cachedOutcome(fromCache)
         val available = when (selected) {
             is CheckOutcome.Available -> selected.update
             is CheckOutcome.Incomplete -> selected.update
             else -> null
         }
         val developer = config.policy.effectiveDeveloper(installed, options)
-        val bypass = developer.ignoreVersionComparison && config.policy.previewBypassesDismissal
         val notification = available?.takeIf {
-            options.notificationsEnabled && (bypass || stored.ignoredTags.none { tag -> tag.equals(it.release.tag, true) })
+            options.notificationsEnabled &&
+                (developer.ignoreIgnoredVersions || stored.ignoredTags.none { tag -> tag.equals(it.release.tag, true) })
+        }
+        val currentOutcome = state.value.lastOutcome
+        val publishedOutcome = when {
+            result != null -> result
+            syncOutcome && selected != null &&
+                currentOutcome !is CheckOutcome.Failure && currentOutcome !is CheckOutcome.Throttled -> selected
+            else -> currentOutcome
         }
         mutableState.value = GoldyState(available, notification,
             notification != null && !notification.release.tag.equals(hiddenBannerTag, true),
-            checking, cache?.checkedAtMillis, fromCache, result)
+            checking, cache?.checkedAtMillis, fromCache, publishedOutcome)
     }
 
     companion object {

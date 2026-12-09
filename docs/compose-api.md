@@ -73,7 +73,7 @@ The standard screen uses an arrow IconButton (`UpdateStrings.back` is its access
 
 Actions are docked below the scroll at ordinary sizes. At fontScale >= 1.5 or available height < 480dp, including reduced IME space, actions join the same scroll so they cannot crowd out the content. The docked region is bounded to 40% of the available height and can itself scroll for long permission/error messages. Navigation-bar insets, IME padding and Scaffold content insets are applied without a fixed spacer. These are layout choices, not an operation/installation policy.
 
-The original `UpdateOverviewScreen` signature is retained. A separate overload requires `presentation`; existing calls remain unambiguous. Other state, strings, Markdown and adapter signatures are unchanged. Defaults preserve the raw version tag on screen and classify history channels with `VersionPolicies.Common`. This has the same behavior as the retained `NittcScheduler` alias. To remove `v` only for display, or localize history channels:
+The original `UpdateOverviewScreen` signature is retained. A separate overload requires `presentation`; existing calls remain unambiguous. Defaults preserve the raw version tag on screen and classify history channels with `VersionPolicies.Common`. `UpdateNotificationStrings` adds `noCompatibleApk` (breaking JVM binary compatibility; recompile consumers against the new AAR). To remove `v` only for display, or localize history channels:
 
 ```kotlin
 UpdateOverviewScreen(
@@ -126,12 +126,19 @@ The Markdown view is text-selectable and uses native accessibility. Markdown tab
 
 ## Host integration
 
-| Host | Metadata policy | APK selection / version binding |
-|---|---|---|
-| ShutUp | UpdatePolicies.shutUp(), VersionPolicies.ShutUp | ApkSelectionPolicies.ShutUp / ApkVersionBindings.ShutUp |
-| NITTC Scheduler | UpdatePolicies.nittcScheduler(), VersionPolicies.NittcScheduler | ApkSelectionPolicies.NittcScheduler / ApkVersionBindings.NittcScheduler |
-| Glyph Barty | UpdatePolicies.glyphBarty(), VersionPolicies.GlyphBarty | ApkSelectionPolicies.GlyphBarty / ApkVersionBindings.GlyphBarty |
+Standard apps pass `GoldyConfig(GitHubRepository("owner", "repo"))` and reuse `config.policy` in both `Goldy`, `config.toApkDownloadConfig()`, and `goldyState.toUpdateUiState(config.policy, transfer)`:
 
-Each host supplies its existing GitHubRepository, notification preferences and UI resources. Replace only its detail screen with UpdateOverviewScreen under its existing theme, retain the above policies (including Scheduler's non-app release filter), connect actions to the existing host ViewModel and Activity navigation, and opt into installation permission only where needed. APK naming bindings retain their verification restrictions; rendering a channel never authorizes a previously unconfirmed APK/tag mapping.
+```kotlin
+val config = GoldyConfig(
+    repository = GitHubRepository("owner", "repo"),
+    policy = UpdatePolicy(
+        id = "my-app-v1",
+        releaseFilter = { !it.tag.startsWith("runtime-", ignoreCase = true) },
+        apkSelection = ApkSelectionPolicies.singleOrMatching { it.name.startsWith("myapp_", ignoreCase = true) }
+    )
+)
+```
+
+Each host supplies its own `GitHubRepository`, notification preferences, and localized `UpdateStrings` / `UpdateNotificationStrings` (including `noCompatibleApk` for `CheckOutcome.NoCompatibleApk`). Replace only the detail screen with `UpdateOverviewScreen` under the host theme, connect actions to the host ViewModel and Activity navigation, and opt into `REQUEST_INSTALL_PACKAGES` only where needed. APK version bindings (`ApkVersionBindings.Published` by default) remain strict identity checks independent of version ordering or UI channel labels.
 
 References: [Markwon plugin configuration](https://noties.io/Markwon/docs/v4/core/plugins.html), [Material3 release notes](https://developer.android.com/jetpack/androidx/releases/compose-material3).

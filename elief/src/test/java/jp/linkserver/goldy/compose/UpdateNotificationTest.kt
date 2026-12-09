@@ -22,9 +22,17 @@ class UpdateNotificationTest {
             lastOutcome = CheckOutcome.Failure(GoldyError.Network)), strings))
     }
     @Test fun distinctEmptyOutcomesAndPartialCatalogRemainDistinct() {
-        for ((outcome, text) in listOf(CheckOutcome.NoPublishedReleases to strings.noReleases,
-            CheckOutcome.NoEligibleRelease to strings.noEligible, CheckOutcome.UnsupportedVersion to strings.unsupported,
-            CheckOutcome.Disabled to strings.disabled, CheckOutcome.Incomplete(null) to strings.incomplete))
+        val noApkRelease = GitHubRelease(1, "v2.0", url = "https://github.com/test/repo/releases/tag/v2.0")
+        for ((outcome, text) in listOf(
+            CheckOutcome.NoPublishedReleases to strings.noReleases,
+            CheckOutcome.NoEligibleRelease to strings.noEligible,
+            CheckOutcome.NoCompatibleApk(noApkRelease, ApkSelectionFailure.NoApkAsset) to strings.noCompatibleApk,
+            CheckOutcome.NoCompatibleApk(noApkRelease, ApkSelectionFailure.NoMatchingApk) to strings.noCompatibleApk,
+            CheckOutcome.NoCompatibleApk(noApkRelease, ApkSelectionFailure.AmbiguousApkAssets) to strings.noCompatibleApk,
+            CheckOutcome.UnsupportedVersion to strings.unsupported,
+            CheckOutcome.Disabled to strings.disabled,
+            CheckOutcome.Incomplete(null) to strings.incomplete
+        ))
             assertEquals(text, notificationStatus(GoldyState(lastOutcome = outcome), strings))
     }
     @Test fun stringsCanBeLocalizedByTheHost() {

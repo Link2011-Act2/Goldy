@@ -25,7 +25,10 @@ import kotlinx.coroutines.withContext
 /** Real Gold state machine with an explicitly offline, metadata-only source. No APKs or network. */
 class NotificationDemoViewModel(application: Application) : AndroidViewModel(application) {
     private val store = InMemoryUpdateStateStore()
-    private val config = GoldyConfig(GitHubRepository("Link2011-Act2", "Goldy"), UpdatePolicies.beastLocator())
+    private val config = GoldyConfig(
+        GitHubRepository("Link2011-Act2", "Goldy"),
+        UpdatePolicy(id = "demo-notifications", channels = ChannelPolicy.AllPublished)
+    )
     var scenario by mutableIntStateOf(0)
         private set
     var engine by mutableStateOf(newEngine())
@@ -84,7 +87,9 @@ class NotificationDemoViewModel(application: Application) : AndroidViewModel(app
 
 private fun notificationRelease(id: Long, tag: String) = GitHubRelease(id, tag,
     notes = "## Offline notification showcase\n\nCommon version ordering compares rev2 before rev10.\n\n- Hiding only affects the banner.\n- Ignoring only affects notifications.\n- Manual details stay available.",
-    url = "https://github.com/Link2011-Act2/Goldy/releases/tag/$tag", prerelease = "IntDev" in tag)
+    url = "https://github.com/Link2011-Act2/Goldy/releases/tag/$tag", prerelease = "IntDev" in tag,
+    assets = listOf(GitHubAsset(id * 10, "fixture.apk",
+        "https://github.com/Link2011-Act2/Goldy/releases/download/$tag/fixture.apk", 1024, null)))
 
 @Composable
 internal fun NotificationShowcase(model: NotificationDemoViewModel, onOpenDetails: (UpdateCandidate) -> Unit) {
@@ -130,6 +135,7 @@ internal fun NotificationDetails(model: NotificationDemoViewModel, onBack: () ->
     // Keep pinned metadata on back so Pyrite can still draw the outgoing details screen.
     // It owns no file or operation and is replaced on the next explicit selection.
     val selected = model.selected
-    UpdateOverviewScreen(state.copy(availableUpdate = selected).toUpdateUiState(), onBack,
-        model::link, {}, header = { Text("Offline notification details · no APK is supplied") })
+    UpdateOverviewScreen(
+        state.copy(availableUpdate = selected).toUpdateUiState(apkSelection = ApkSelectionPolicy { null }),
+        onBack, model::link, {}, header = { Text("Offline notification details · no APK is supplied") })
 }

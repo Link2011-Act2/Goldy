@@ -12,8 +12,7 @@ import jp.linkserver.goldy.compose.*
 fun Consumer(state: GoldyState, transfer: UpdateTransferState, back: () -> Unit,
              openUrl: (String) -> Unit, action: (UpdateAction) -> Unit, modifier: Modifier = Modifier) {
     MaterialTheme {
-        UpdateOverviewScreen(state.toUpdateUiState(VersionPolicies.NittcScheduler,
-            ApkSelectionPolicies.NittcScheduler, transfer), back, openUrl, action, modifier,
+        UpdateOverviewScreen(state.toUpdateUiState(UpdatePolicies.Standard, transfer), back, openUrl, action, modifier,
             strings = UpdateStrings(title = "更新内容", back = "戻る"),
             loadingIndicator = { androidx.compose.material3.CircularProgressIndicator() })
     }

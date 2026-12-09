@@ -6,6 +6,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GoldyStateTest {
+    @Test fun hidingBeforeExplicitRestoreUsesTheStoredCandidate() = runTest {
+        val store = InMemoryUpdateStateStore()
+        updater(store).check()
+        val restarted = updater(store)
+        restarted.hideBanner()
+        assertNotNull(restarted.state.value.availableUpdate)
+        assertFalse(restarted.state.value.showBanner)
+    }
+
+    @Test fun notificationChangesReuseSelectionAndComparisonChangesReplaceIt() = runTest {
+        var calls = 0
+        val versions = object : VersionPolicy by VersionPolicies.Common {
+            override fun compare(left: String, right: String, leftPrerelease: Boolean, rightPrerelease: Boolean): Int? {
+                calls++
+                return VersionPolicies.Common.compare(left, right, leftPrerelease, rightPrerelease)
+            }
+        }
+        val engine = updater(version = InstalledVersion("1.0-IntDev", 1),
+            config = GoldyConfig(testRepository, UpdatePolicy(versions = versions)))
+        engine.check()
+        assertNotNull(engine.state.value.availableUpdate)
+        calls = 0
+        engine.hideBanner()
+        engine.showBanner()
+        engine.ignoreVersion("v2.0")
+        engine.updateOptions(RuntimeOptions(notificationsEnabled = false))
+        engine.restoreCachedState()
+        assertEquals(0, calls)
+        engine.updateOptions(RuntimeOptions(developer = DeveloperOptions(currentVersionOverride = "99.0")))
+        assertTrue(calls > 0)
+        assertEquals(CheckOutcome.UpToDate, engine.state.value.lastOutcome)
+        assertNull(engine.state.value.availableUpdate)
+    }
+
     @Test fun explicitBannerRestoreNeverResetsPersistentIgnoreOrNotificationOptions() = runTest {
         val store = InMemoryUpdateStateStore()
         val goldy = updater(store)
@@ -26,16 +60,18 @@ class GoldyStateTest {
     }
 
     @Test fun commonPolicyMigrationInvalidatesOldCacheWithoutDeletingIgnoredVersions() = runTest {
-        val cache = UpdateCache(testRepository, "nittc-scheduler-v1", installed, installed.name, false,
-            ReleaseCatalog(listOf(release("v2.0"))), clock)
-        val store = InMemoryUpdateStateStore(StoredUpdateState(cache, setOf("v2.0")))
-        val goldy = updater(store, config = config.copy(policy = UpdatePolicies.nittcScheduler()))
-        goldy.restoreCachedState()
-        assertNull(goldy.state.value.availableUpdate)
-        goldy.check(CheckTrigger.Manual)
-        assertNotNull(goldy.state.value.availableUpdate)
-        assertNull(goldy.state.value.notificationUpdate)
-        assertEquals(setOf("v2.0"), store.read().ignoredTags)
+        for (oldId in listOf("shutup-common-v2", "nittc-scheduler-common-v2", "glyph-barty-common-v2", "beastlocator-common-v1")) {
+            val cache = UpdateCache(testRepository, oldId, installed, installed.name, false,
+                ReleaseCatalog(listOf(release("v2.0"))), clock)
+            val store = InMemoryUpdateStateStore(StoredUpdateState(cache, setOf("v2.0"), retryAtMillis = null))
+            val goldy = updater(store, config = GoldyConfig(testRepository))
+            goldy.restoreCachedState()
+            assertNull(oldId, goldy.state.value.availableUpdate)
+            goldy.check(CheckTrigger.Manual)
+            assertNotNull(oldId, goldy.state.value.availableUpdate)
+            assertNull(oldId, goldy.state.value.notificationUpdate)
+            assertEquals(oldId, setOf("v2.0"), store.read().ignoredTags)
+        }
     }
 
     @Test fun customMetadataSourceCannotPublishAnotherRepositoryOrUnsafeAsset() = runTest {
@@ -44,7 +80,7 @@ class GoldyStateTest {
         assertTrue(goldy.check(CheckTrigger.Manual) is CheckOutcome.Failure)
         assertNull(goldy.state.value.availableUpdate)
     }
-    private val config = GoldyConfig(testRepository, policy = UpdatePolicies.shutUp())
+    private val config = GoldyConfig(testRepository)
     private val installed = InstalledVersion("1.0-Release", 1)
     private var clock = 100_000L
     private fun updater(store: UpdateStateStore = InMemoryUpdateStateStore(),
@@ -182,17 +218,130 @@ class GoldyStateTest {
         assertEquals(1, calls)
     }
 
-    @Test fun compatibilityDeveloperIntervalAndDismissalRules() = runTest {
-        for (policy in listOf(UpdatePolicies.shutUp(), UpdatePolicies.nittcScheduler(), UpdatePolicies.glyphBarty())) {
-            var calls = 0
-            val goldy = updater(version = InstalledVersion("1.0-IntDev", 1),
-                config = config.copy(policy = policy, initialOptions = RuntimeOptions(developer = DeveloperOptions(true)))) {
-                calls++; ReleaseCatalog(listOf(release("v2.0", published = 1)))
-            }
-            goldy.check(); goldy.ignoreVersion("v2.0"); goldy.check()
-            assertEquals(policy.id, if (policy.previewBypassesInterval) 2 else 1, calls)
-            assertEquals(policy.id, policy.previewBypassesDismissal, goldy.state.value.notificationUpdate != null)
+    @Test fun developerOptionsAreStrictlyIndependentAndGatedToIntDev() = runTest {
+        var calls = 0
+        val store = InMemoryUpdateStateStore()
+        val goldy = updater(
+            store = store,
+            version = InstalledVersion("2.0-IntDev", 1),
+            config = config.copy(initialOptions = RuntimeOptions(developer = DeveloperOptions(ignoreVersionComparison = true)))
+        ) {
+            calls++
+            ReleaseCatalog(listOf(release("v1.0-Release", published = 1)))
         }
+        // 1. ignoreVersionComparison does NOT bypass check interval or ignored versions.
+        assertTrue(goldy.check() is CheckOutcome.Available)
+        assertEquals(1, calls)
+        goldy.ignoreVersion("v1.0-Release")
+        assertNull(goldy.state.value.notificationUpdate)
+        assertNotNull(goldy.state.value.availableUpdate)
+        assertTrue((goldy.check(CheckTrigger.Automatic) as CheckOutcome.Available).fromCache)
+        assertEquals(1, calls)
+
+        // 2. ignoreCheckInterval bypasses cache interval without bypassing ignored versions.
+        goldy.updateOptions(RuntimeOptions(developer = DeveloperOptions(
+            ignoreVersionComparison = true,
+            ignoreCheckInterval = true
+        )))
+        assertFalse((goldy.check(CheckTrigger.Automatic) as CheckOutcome.Available).fromCache)
+        assertEquals(2, calls)
+        assertNull(goldy.state.value.notificationUpdate)
+
+        // 3. ignoreIgnoredVersions restores notificationUpdate without disabling notificationsEnabled or hideBanner().
+        goldy.updateOptions(RuntimeOptions(developer = DeveloperOptions(
+            ignoreVersionComparison = true,
+            ignoreIgnoredVersions = true
+        )))
+        assertNotNull(goldy.state.value.notificationUpdate)
+        assertTrue(goldy.state.value.showBanner)
+        goldy.hideBanner()
+        assertFalse(goldy.state.value.showBanner)
+        assertNotNull(goldy.state.value.notificationUpdate)
+        goldy.updateOptions(RuntimeOptions(
+            notificationsEnabled = false,
+            developer = DeveloperOptions(ignoreVersionComparison = true, ignoreIgnoredVersions = true)
+        ))
+        assertNull(goldy.state.value.notificationUpdate)
+        assertFalse(goldy.state.value.showBanner)
+        // Turning ignoreIgnoredVersions back off keeps stored ignoredTags intact.
+        goldy.updateOptions(RuntimeOptions(
+            notificationsEnabled = true,
+            developer = DeveloperOptions(ignoreVersionComparison = true, ignoreIgnoredVersions = false)
+        ))
+        assertNull(goldy.state.value.notificationUpdate)
+        assertEquals(setOf("v1.0-release"), store.read().ignoredTags)
+
+        // 4. ignoreCheckInterval NEVER bypasses HTTP rate limit (Retry-After) or automaticChecksEnabled=false.
+        val limitedStore = InMemoryUpdateStateStore(StoredUpdateState(retryAtMillis = clock + 60_000))
+        var limitedCalls = 0
+        val limited = updater(
+            store = limitedStore,
+            version = InstalledVersion("2.0-IntDev", 1),
+            config = config.copy(initialOptions = RuntimeOptions(developer = DeveloperOptions(ignoreCheckInterval = true)))
+        ) { limitedCalls++; ReleaseCatalog(emptyList()) }
+        assertEquals(CheckOutcome.Throttled(clock + 60_000), limited.check(CheckTrigger.Automatic))
+        assertEquals(0, limitedCalls)
+
+        // 5. Non-IntDev build ignores all four developer options.
+        var releaseCalls = 0
+        val releaseUpdater = updater(
+            version = InstalledVersion("2.0-Release", 1),
+            config = config.copy(initialOptions = RuntimeOptions(developer = DeveloperOptions(
+                ignoreVersionComparison = true,
+                ignoreCheckInterval = true,
+                currentVersionOverride = "0.1-IntDev",
+                ignoreIgnoredVersions = true
+            )))
+        ) { releaseCalls++; ReleaseCatalog(listOf(release("v1.0-Release"))) }
+        assertEquals(CheckOutcome.UpToDate, releaseUpdater.check(CheckTrigger.Automatic))
+        assertEquals(CheckOutcome.UpToDate, releaseUpdater.check(CheckTrigger.Automatic))
+        assertEquals(1, releaseCalls)
+    }
+
+    @Test fun noCompatibleApkIsReportedWithoutExposingInstallableCandidate() = runTest {
+        val noApk = release("v2.0-Release", assets = emptyList())
+        val goldy = updater { ReleaseCatalog(listOf(noApk)) }
+        val outcome = goldy.check(CheckTrigger.Manual)
+        assertEquals(CheckOutcome.NoCompatibleApk(noApk, ApkSelectionFailure.NoApkAsset), outcome)
+        assertNull(goldy.state.value.availableUpdate)
+        assertNull(goldy.state.value.notificationUpdate)
+        assertFalse(goldy.state.value.showBanner)
+        assertEquals(outcome, goldy.state.value.lastOutcome)
+    }
+
+    @Test fun cacheReevaluationAndRestoreSynchronizeLastOutcomeImmediately() = runTest {
+        val noApkOlder = release("v1.0-Release", assets = emptyList())
+        val store = InMemoryUpdateStateStore()
+        val engine = updater(
+            store = store,
+            version = InstalledVersion("2.0-IntDev", 1)
+        ) { ReleaseCatalog(listOf(noApkOlder)) }
+        assertEquals(CheckOutcome.UpToDate, engine.check())
+        assertEquals(CheckOutcome.UpToDate, engine.state.value.lastOutcome)
+
+        // Enabling ignoreVersionComparison re-evaluates the cached catalog and immediately updates lastOutcome.
+        engine.updateOptions(RuntimeOptions(developer = DeveloperOptions(ignoreVersionComparison = true)))
+        assertEquals(
+            CheckOutcome.NoCompatibleApk(noApkOlder, ApkSelectionFailure.NoApkAsset),
+            engine.state.value.lastOutcome
+        )
+
+        // Restoring into a fresh session with the same options also populates lastOutcome from cache.
+        val restored = updater(
+            store = store,
+            version = InstalledVersion("2.0-IntDev", 1),
+            config = config.copy(initialOptions = RuntimeOptions(developer = DeveloperOptions(ignoreVersionComparison = true)))
+        ) { error("must not hit network on restore") }
+        restored.restoreCachedState()
+        assertEquals(
+            CheckOutcome.NoCompatibleApk(noApkOlder, ApkSelectionFailure.NoApkAsset),
+            restored.state.value.lastOutcome
+        )
+
+        // Restoring an empty store leaves lastOutcome null (idle), never UpToDate.
+        val empty = updater(InMemoryUpdateStateStore()) { error("must not hit network") }
+        empty.restoreCachedState()
+        assertNull(empty.state.value.lastOutcome)
     }
 
     @Test fun simultaneousManualRequestsShareTheCompletedFetch() = runTest {
@@ -210,7 +359,10 @@ class GoldyStateTest {
     }
 
     @Test fun storedRuntimeReleaseIsFilteredAgainOnRestore() = runTest {
-        val policy = UpdatePolicies.nittcScheduler()
+        val policy = UpdatePolicy(
+            id = "filtered-restore",
+            releaseFilter = { !it.tag.startsWith("ai-runtime-", true) }
+        )
         val cache = UpdateCache(testRepository, policy.id, installed, installed.name, false,
             ReleaseCatalog(listOf(release("ai-runtime-999"))), clock)
         val goldy = updater(InMemoryUpdateStateStore(StoredUpdateState(cache)), config = config.copy(policy = policy))

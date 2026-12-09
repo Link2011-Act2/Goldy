@@ -20,9 +20,13 @@ internal object DemoDistribution {
         release.tag.matches(Regex("v[0-9]+\\.[0-9]+\\.[0-9]+-Release")) &&
             release.tag == "v" + apk.versionName
     }
-    val policy = UpdatePolicies.Standard.copy(id = "goldy-demo-v1", channels = ChannelPolicy.StableOnly,
+    val policy = UpdatePolicies.Standard.copy(
+        id = "goldy-demo-v2",
+        channels = ChannelPolicy.StableOnly,
         feed = ReleaseFeed.ListReleases(30, 1),
-        releaseFilter = { it.tag.matches(Regex("v[0-9]+\\.[0-9]+\\.[0-9]+-Release")) && selection.select(it) != null })
+        releaseFilter = { it.tag.matches(Regex("v[0-9]+\\.[0-9]+\\.[0-9]+-Release")) },
+        apkSelection = selection
+    )
 }
 
 /** Main-thread commands; verified source files and persisted installer leases have different lifetimes. */

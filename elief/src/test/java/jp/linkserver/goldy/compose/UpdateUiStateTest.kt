@@ -9,7 +9,7 @@ class UpdateUiStateTest {
         assets = listOf(GitHubAsset(1, "app.apk", "https://github.com/example/app/releases/download/v1.2.0-Beta/app.apk", 1, null)))
     @Test fun metadataAndHistoryRetained() {
         val update = UpdateCandidate(release, listOf(release.copy(id = 2)), false)
-        val ui = GoldyState(availableUpdate = update).toUpdateUiState(VersionPolicies.NittcScheduler)
+        val ui = GoldyState(availableUpdate = update).toUpdateUiState(UpdatePolicies.Standard)
         assertEquals(update, ui.update)
         assertEquals(ReleaseChannel.Beta, ui.channel)
         assertTrue(ui.apkAvailable)
@@ -23,9 +23,14 @@ class UpdateUiStateTest {
         val r = release.copy(assets = release.assets + release.assets[0].copy(id = 2, name = "other.apk"))
         assertFalse(GoldyState(availableUpdate = UpdateCandidate(r)).toUpdateUiState().apkAvailable)
     }
-    @Test fun schedulerRuntimeStillExcluded() {
-        val r = release.copy(tag = "ai-runtime-1")
-        assertFalse(GoldyState(availableUpdate = UpdateCandidate(r)).toUpdateUiState(apkSelection = ApkSelectionPolicies.NittcScheduler).apkAvailable)
+    @Test fun hostPolicyApkSelectionAppliesToUiState() {
+        val r = release.copy(assets = listOf(
+            release.assets[0].copy(id = 1, name = "app-arm64.apk"),
+            release.assets[0].copy(id = 2, name = "app-x86.apk")
+        ))
+        val policy = UpdatePolicy(id = "arm64", apkSelection = ApkSelectionPolicies.singleOrMatching { it.name.contains("arm64") })
+        assertTrue(GoldyState(availableUpdate = UpdateCandidate(r)).toUpdateUiState(policy).apkAvailable)
+        assertFalse(GoldyState(availableUpdate = UpdateCandidate(r)).toUpdateUiState(UpdatePolicies.Standard).apkAvailable)
     }
     @Test fun callerOperationAndErrorPreserved() {
         val transfer = UpdateTransferState.Failed("Localized", UpdateAction.Install)

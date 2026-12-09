@@ -24,19 +24,25 @@ public class; it is not a general host storage API.
 | Goldy.showBanner | Clears only the session's hidden-banner tag; ignored tags and notification options remain intact |
 | Goldy.createWithSource | Additive metadata-only injection; actual installed identity, repository validation and separate APK checks remain; source executes on IO and must propagate cancellation |
 
-All four UpdatePolicies presets now use VersionPolicies.Common (the unchanged
-ShutUp comparator). Existing policy getters and factory signatures remain.
-Scheduler/Glyph legacy ordering changes intentionally; policy IDs invalidate
-old comparison-dependent caches while retaining ignores. See
-[the comparison and migration report](version-policies.md).
+All hosts now share the unified `UpdatePolicies.Standard` (`standard-v3`) policy:
+paginated `ReleaseFeed.ListReleases`, `VersionPolicies.Common`, `ChannelPolicy.InstalledTrack`,
+deduplicated descending intermediate release notes, `ApkSelectionPolicies.Single`, and
+`ApkVersionBindings.Published`. Releases without a uniquely selectable APK are excluded from
+installable candidates and reported as `CheckOutcome.NoCompatibleApk` (`NoApkAsset`,
+`NoMatchingApk`, `AmbiguousApkAssets`, or `SelectionRejected` for an unspecified host rejection) instead of `UpToDate`. Custom `VersionPolicy`
+implementations that return `null` (incomparable) fail closed as `CheckOutcome.UnsupportedVersion`
+rather than treating incomparable versions as equal.
+Host-specific release filters and multi-APK selectors are injected through `UpdatePolicy`
+and shared with `ApkDownloader` via `GoldyConfig.toApkDownloadConfig()`.
 
-The canonical internal implementation is `ReleaseVersions.kt` /
-`compareReleaseVersions`. `ShutUpVersionsKt.compareShutUpVersions` and
-`ShutUpVersionsKt.commonReleaseChannel` remain thin JVM forwarding entries for
-previously compiled clients. The algorithm, app presets, public VersionPolicies
-getters and persisted policy IDs are unchanged. Elief uses Common for its default
-history channel labels, which remains identical to the NittcScheduler alias.
-Use `verification/verify-version-binary-compatibility.py` to check previously compiled version-policy clients.
+This unification is an intentional breaking source and JVM ABI change: app-named presets,
+selectors, bindings, `ReleaseFeed.Latest`, `SelectionMode`, legacy `DeveloperOptions`
+constructors, and the `ShutUpVersionsKt` JVM forwarding facade have been removed. Consumers
+must migrate to the unified API and recompile against the new AARs. Existing persisted user
+preferences, ignored tags, APK signing compatibility, and all security invariants remain
+preserved. The canonical internal version implementation is `ReleaseVersions.kt` /
+`compareReleaseVersions`. Elief uses `VersionPolicies.Common` for its default history channel
+labels. See [version ordering and migration](version-policies.md).
 
 The sample and compiled host example synchronously claim operations on Main
 before launching coroutines. Updating MutableStateFlow from progress IO is safe;

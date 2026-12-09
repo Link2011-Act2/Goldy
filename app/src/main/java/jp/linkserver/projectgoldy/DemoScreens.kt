@@ -29,7 +29,7 @@ internal fun LiveDemoScreen(model: LiveDemoViewModel, open: (String) -> Unit) {
                     }
                 }
                 Text("Link2011-Act2/${model.target.repoName}", style = MaterialTheme.typography.bodySmall)
-                Text(if (model.policy().feed == ReleaseFeed.Latest) "Source: latest GitHub release" else "Source: GitHub release list", style = MaterialTheme.typography.bodySmall)
+                Text("Source: GitHub release list", style = MaterialTheme.typography.bodySmall)
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

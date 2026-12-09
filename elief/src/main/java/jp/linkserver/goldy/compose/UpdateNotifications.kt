@@ -45,10 +45,11 @@ data class UpdateNotificationStrings(
     val failure: String = "Could not check for updates.",
     val throttled: String = "Requests are temporarily limited. Try again later.",
     val incomplete: String = "The release history is incomplete.",
-    val cached: String = "Saved update information"
+    val cached: String = "Saved update information",
+    val noCompatibleApk: String = "An update is available, but no compatible APK could be selected."
 )
 
-/** Scheduler-style entry point. Hiding the banner never implies ignoring a release. */
+/** Banner entry point. Hiding the banner never implies ignoring a release. */
 @Composable
 fun UpdateNotificationBanner(
     state: GoldyState,
@@ -156,7 +157,8 @@ fun UpdateCheckDialog(
     )
 }
 
-internal fun notificationStatus(state: GoldyState, strings: UpdateNotificationStrings): String = when {
+/** Display text derived from the current check and candidate. */
+fun notificationStatus(state: GoldyState, strings: UpdateNotificationStrings): String = when {
     state.checking -> strings.checking
     state.lastOutcome is CheckOutcome.Failure -> strings.failure
     state.lastOutcome is CheckOutcome.Throttled -> strings.throttled
@@ -165,6 +167,7 @@ internal fun notificationStatus(state: GoldyState, strings: UpdateNotificationSt
     state.lastOutcome == CheckOutcome.UpToDate -> strings.upToDate
     state.lastOutcome == CheckOutcome.NoPublishedReleases -> strings.noReleases
     state.lastOutcome == CheckOutcome.NoEligibleRelease -> strings.noEligible
+    state.lastOutcome is CheckOutcome.NoCompatibleApk -> strings.noCompatibleApk
     state.lastOutcome == CheckOutcome.UnsupportedVersion -> strings.unsupported
     state.lastOutcome == CheckOutcome.Disabled -> strings.disabled
     else -> strings.idle

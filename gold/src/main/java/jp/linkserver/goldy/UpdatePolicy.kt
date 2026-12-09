@@ -9,59 +9,28 @@ sealed interface ReleaseFeed {
     data class ListReleases(val perPage: Int = 100, val maxPages: Int = 5) : ReleaseFeed {
         init { require(perPage in 1..100); require(maxPages in 1..100) }
     }
-    data object Latest : ReleaseFeed
 }
 
-/** A small, immutable policy. Change id when changing custom filtering/comparison behavior. */
+/**
+ * Immutable update policy shared across hosts.
+ * Change [id] whenever custom [versions], [channels], [releaseFilter], or [apkSelection] rules change
+ * so previously cached catalogs are re-evaluated safely.
+ */
 data class UpdatePolicy(
-    val id: String,
-    val versions: VersionPolicy = VersionPolicies.Standard,
+    val id: String = UpdatePolicies.STANDARD_ID,
+    val versions: VersionPolicy = VersionPolicies.Common,
     val channels: ChannelPolicy = ChannelPolicy.InstalledTrack,
-    val feed: ReleaseFeed = ReleaseFeed.ListReleases(),
+    val feed: ReleaseFeed.ListReleases = ReleaseFeed.ListReleases(),
     val releaseFilter: (GitHubRelease) -> Boolean = { true },
-    val allowNameAsTag: Boolean = false,
-    val intermediateNotes: Boolean = true,
-    val intermediateNotesIncludeEquivalentVersions: Boolean = false,
-    val developerSelection: SelectionMode = SelectionMode.MostRecentlyPublished,
-    val previewBypassesInterval: Boolean = false,
-    val previewBypassesDismissal: Boolean = false,
-    val publicationTieBreak: Boolean = true
+    val apkSelection: ApkSelectionPolicy = ApkSelectionPolicies.Single
 ) {
     init { require(id.isNotBlank()) }
 }
 
 object UpdatePolicies {
-    val Standard: UpdatePolicy = UpdatePolicy("standard-shutup-v2")
+    internal const val STANDARD_ID = "standard-v3"
 
-    fun shutUp(): UpdatePolicy = Standard.copy(
-        id = "shutup-common-v2", versions = VersionPolicies.Common,
-        feed = ReleaseFeed.ListReleases(100, 1), publicationTieBreak = false,
-        intermediateNotesIncludeEquivalentVersions = true
-    )
-
-    fun nittcScheduler(): UpdatePolicy = UpdatePolicy(
-        id = "nittc-scheduler-common-v2", versions = VersionPolicies.Common,
-        channels = ChannelPolicy.AllPublished, feed = ReleaseFeed.ListReleases(30, 1),
-        releaseFilter = { !it.tag.startsWith("ai-runtime-", true) },
-        allowNameAsTag = true, developerSelection = SelectionMode.HighestVersion,
-        previewBypassesInterval = true, publicationTieBreak = false
-    )
-
-    fun glyphBarty(): UpdatePolicy = UpdatePolicy(
-        id = "glyph-barty-common-v2", versions = VersionPolicies.Common,
-        channels = ChannelPolicy.AllPublished, feed = ReleaseFeed.Latest,
-        allowNameAsTag = true, intermediateNotes = false,
-        developerSelection = SelectionMode.GitHubLatest,
-        previewBypassesDismissal = true, publicationTieBreak = false
-    )
-
-    /** Beast's feed/selection rules, with common ShutUp ordering; no Scheduler runtime exclusion. */
-    fun beastLocator(): UpdatePolicy = UpdatePolicy(
-        id = "beastlocator-common-v1", versions = VersionPolicies.Common,
-        channels = ChannelPolicy.AllPublished, feed = ReleaseFeed.ListReleases(30, 1),
-        allowNameAsTag = true, developerSelection = SelectionMode.HighestVersion,
-        previewBypassesInterval = true, publicationTieBreak = false
-    )
+    val Standard: UpdatePolicy = UpdatePolicy(id = STANDARD_ID)
 }
 
 data class GoldyConfig(
@@ -79,6 +48,20 @@ data class GoldyConfig(
         require(maxResponseBytes in 1..16 * 1024 * 1024)
         require(maxCatalogBytes >= maxResponseBytes && maxCatalogBytes <= 64 * 1024 * 1024)
     }
+
+    /** Creates an [ApkDownloadConfig] sharing this config's repository, APK selection, and user agent. */
+    fun toApkDownloadConfig(
+        versionBinding: ApkVersionBinding = ApkVersionBindings.Published,
+        maxBytes: Long = 256L * 1024 * 1024,
+        maxAttempts: Int = 3
+    ): ApkDownloadConfig = ApkDownloadConfig(
+        repository = repository,
+        selection = policy.apkSelection,
+        versionBinding = versionBinding,
+        maxBytes = maxBytes,
+        maxAttempts = maxAttempts,
+        userAgent = userAgent
+    )
 }
 
 internal fun UpdatePolicy.effectiveDeveloper(installed: InstalledVersion, options: RuntimeOptions): DeveloperOptions =

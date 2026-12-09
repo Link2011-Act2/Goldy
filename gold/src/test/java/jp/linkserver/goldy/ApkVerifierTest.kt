@@ -34,16 +34,20 @@ class ApkVerifierTest {
             rejects(ApkFailure.VersionMismatch, archive.copy(versionName = name))
     }
     @Test fun explicitLeadingVPreservesEveryOtherCharacter() {
-        assertTrue(ApkVersionBindings.ShutUp.matches(release("v2.0.0-Release"), archive.copy(versionName = "2.0.0-Release")))
-        assertFalse(ApkVersionBindings.ShutUp.matches(release("v2.0.0-Release"), archive.copy(versionName = "2.0.0-Stable")))
-        assertFalse(ApkVersionBindings.ShutUp.matches(release("v2.0.0-IntDev_rev1"), archive.copy(versionName = "2.0.0-IntDev_rev2")))
-        assertFalse(ApkVersionBindings.ShutUp.matches(release("glyphbarty_210release"), archive.copy(versionName = "2.1.0-Release")))
+        assertTrue(ApkVersionBindings.Published.matches(release("v2.0.0-Release"), archive.copy(versionName = "2.0.0-Release")))
+        assertFalse(ApkVersionBindings.Published.matches(release("v2.0.0-Release"), archive.copy(versionName = "2.0.0-Stable")))
+        assertFalse(ApkVersionBindings.Published.matches(release("v2.0.0-IntDev_rev1"), archive.copy(versionName = "2.0.0-IntDev_rev2")))
+        assertFalse(ApkVersionBindings.Published.matches(release("glyphbarty_210release"), archive.copy(versionName = "2.1.0-Release")))
     }
-    @Test fun appSelectorsRejectAmbiguityAndNonAppRuntime() {
+    @Test fun genericSelectorsRejectAmbiguityAndSupportHostPredicates() {
         fun asset(name: String) = GitHubAsset(name.hashCode().toLong(), name, "", null, null)
         assertNull(ApkSelectionPolicies.Single.select(release.copy(assets = listOf(asset("arm.apk"), asset("x86.apk")))))
-        val preferred = asset("shutup_v200release.apk")
-        assertEquals(preferred, ApkSelectionPolicies.ShutUp.select(release.copy(assets = listOf(asset("other.apk"), preferred))))
-        assertNull(ApkSelectionPolicies.NittcScheduler.select(release.copy(tag = "ai-runtime-1", assets = listOf(asset("runtime.apk")))))
+        val preferred = asset("app_v200release.apk")
+        val byPrefix = ApkSelectionPolicies.singleOrMatching { it.name.startsWith("app_", true) }
+        assertEquals(preferred, byPrefix.select(release.copy(assets = listOf(asset("other.apk"), preferred))))
+        assertEquals(asset("sole.apk"), byPrefix.select(release.copy(assets = listOf(asset("sole.apk")))))
+        assertNull(byPrefix.select(release.copy(assets = listOf(asset("app_a.apk"), asset("app_b.apk")))))
+        val strict = ApkSelectionPolicies.matching { it.name.startsWith("app_", true) }
+        assertNull(strict.select(release.copy(assets = listOf(asset("sole.apk")))))
     }
 }

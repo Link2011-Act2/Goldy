@@ -5,19 +5,70 @@ fun interface ApkSelectionPolicy {
     fun select(release: GitHubRelease): GitHubAsset?
 }
 
+internal interface DiagnosingApkSelectionPolicy : ApkSelectionPolicy {
+    fun diagnose(release: GitHubRelease): ApkSelectionFailure
+}
+
 object ApkSelectionPolicies {
-    /** Ambiguous APK sets require an explicit host policy (for example ABI selection). */
-    val Single = ApkSelectionPolicy { release -> release.assets.filter { it.name.endsWith(".apk", true) }.singleOrNull() }
-    private fun prefixed(prefix: String) = ApkSelectionPolicy { release ->
-        val apks = release.assets.filter { it.name.endsWith(".apk", true) }
-        apks.filter { it.name.startsWith(prefix, true) }.singleOrNull()
-            ?: apks.singleOrNull()
+    /** Selects the sole `.apk` asset automatically; returns null when zero or multiple APKs exist. */
+    val Single: ApkSelectionPolicy = object : DiagnosingApkSelectionPolicy {
+        override fun select(release: GitHubRelease): GitHubAsset? =
+            apkAssets(release).singleOrNull()
+
+        override fun diagnose(release: GitHubRelease): ApkSelectionFailure =
+            if (validApkAssets(release).isEmpty()) ApkSelectionFailure.NoApkAsset
+            else ApkSelectionFailure.AmbiguousApkAssets
     }
-    val ShutUp = prefixed("shutup_")
-    val NittcScheduler = ApkSelectionPolicy { release ->
-        if (release.tag.startsWith("ai-runtime-", true)) null else prefixed("nittcsc_").select(release)
+
+    /**
+     * Selects the sole `.apk` asset automatically; when multiple APKs exist, selects the unique
+     * `.apk` matching [predicate], or returns null if zero or multiple APKs match.
+     */
+    fun singleOrMatching(predicate: (GitHubAsset) -> Boolean): ApkSelectionPolicy = object : DiagnosingApkSelectionPolicy {
+        override fun select(release: GitHubRelease): GitHubAsset? {
+            val apks = apkAssets(release)
+            return apks.singleOrNull() ?: apks.filter(predicate).singleOrNull()
+        }
+
+        override fun diagnose(release: GitHubRelease): ApkSelectionFailure {
+            val apks = validApkAssets(release)
+            if (apks.isEmpty()) return ApkSelectionFailure.NoApkAsset
+            val matched = apks.filter(predicate)
+            return if (matched.isEmpty()) ApkSelectionFailure.NoMatchingApk
+            else ApkSelectionFailure.AmbiguousApkAssets
+        }
     }
-    val GlyphBarty = prefixed("glyphbarty_")
+
+    /** Selects the unique `.apk` asset matching [predicate], even when only one APK exists. */
+    fun matching(predicate: (GitHubAsset) -> Boolean): ApkSelectionPolicy = object : DiagnosingApkSelectionPolicy {
+        override fun select(release: GitHubRelease): GitHubAsset? =
+            apkAssets(release).filter(predicate).singleOrNull()
+
+        override fun diagnose(release: GitHubRelease): ApkSelectionFailure {
+            val apks = validApkAssets(release)
+            if (apks.isEmpty()) return ApkSelectionFailure.NoApkAsset
+            val matched = apks.filter(predicate)
+            return if (matched.isEmpty()) ApkSelectionFailure.NoMatchingApk
+            else ApkSelectionFailure.AmbiguousApkAssets
+        }
+    }
+}
+
+private fun apkAssets(release: GitHubRelease): List<GitHubAsset> =
+    release.assets.filter { it.name.endsWith(".apk", true) }
+
+private fun validApkAssets(release: GitHubRelease): List<GitHubAsset> =
+    release.assets.filter { it.id > 0 && it.name.endsWith(".apk", true) }
+
+internal fun ApkSelectionPolicy.selectValid(release: GitHubRelease): GitHubAsset? {
+    val asset = select(release) ?: return null
+    return asset.takeIf { it in release.assets && it.id > 0 && it.name.endsWith(".apk", true) }
+}
+
+internal fun ApkSelectionPolicy.diagnose(release: GitHubRelease): ApkSelectionFailure {
+    if (this is DiagnosingApkSelectionPolicy) return diagnose(release)
+    return if (validApkAssets(release).isEmpty()) ApkSelectionFailure.NoApkAsset
+    else ApkSelectionFailure.SelectionRejected
 }
 
 /** Identity, independent of the ordering-only VersionPolicy. Unknown mappings must return false. */
@@ -27,7 +78,7 @@ fun interface ApkVersionBinding {
 
 object ApkVersionBindings {
     val Exact = ApkVersionBinding { release, apk -> release.tag == apk.versionName }
-    /** Remove only one lowercase v immediately before a numeric version. All other bytes are identity. */
+    /** Standard binding: remove only one lowercase `v` immediately before a numeric version. All other bytes are identity. */
     val Published = ApkVersionBinding { release, apk ->
         val tag = release.tag
         val name = if (tag.startsWith('v') && tag.getOrNull(1) in '0'..'9') tag.substring(1) else tag
@@ -35,10 +86,6 @@ object ApkVersionBindings {
         name.matches(Regex("V?[0-9]+(?:\\.[0-9]+)*(?:[-_+][A-Za-z0-9]+(?:[._+-][A-Za-z0-9]+)*)?")) &&
             name.length <= 512 && name == apk.versionName
     }
-    val ShutUp = Published
-    val NittcScheduler = Published
-    val GlyphBarty = Published
-    val BeastLocator = Published
 }
 
 /** SHA-256 of each current signing certificate. History intersection is deliberately insufficient. */
@@ -67,7 +114,7 @@ class ApkException(val reason: ApkFailure, val status: Int? = null, cause: Throw
 /** Fail-closed checks shared by Android production code and JVM tests. */
 object ApkVerifier {
     fun verify(installed: ApkMetadata, archive: ApkMetadata?, release: GitHubRelease,
-               binding: ApkVersionBinding = ApkVersionBindings.Exact): ApkMetadata {
+               binding: ApkVersionBinding = ApkVersionBindings.Published): ApkMetadata {
         val apk = verifyInstalled(installed, archive)
         if (apk.versionName.isBlank() || !binding.matches(release, apk)) throw ApkException(ApkFailure.VersionMismatch)
         return apk

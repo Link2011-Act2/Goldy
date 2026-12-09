@@ -20,10 +20,10 @@ class VersionCharacterizationTest {
         "1.0.0+beta", "v99999999999999999999999", "1.2147483648.2", " 1.0-Beta2 "
     )
 
-    @Test fun shutUpOrderingMatchesFrozenHeadForEveryPair() {
+    @Test fun commonOrderingMatchesFrozenHeadForEveryPair() {
         for (left in versions) for (right in versions) {
             assertEquals(left + " / " + right, oldShutUpCompare(left, right),
-                VersionPolicies.ShutUp.compare(left, right))
+                VersionPolicies.Common.compare(left, right))
         }
     }
 
@@ -41,38 +41,41 @@ class VersionCharacterizationTest {
         }
     }
 
-    @Test fun channelsMatchFrozenHeads() {
+    @Test fun legacyReferenceChannelsMatchFrozenHeads() {
         for (version in versions) {
-            assertEquals(version, oldShutUpChannel(version), VersionPolicies.ShutUp.channel(version).name)
             assertEquals(version, oldSchedulerChannel(version), legacySchedulerPolicy.channel(version).name)
             assertEquals(version, oldGlyphChannel(version), legacyGlyphPolicy.channel(version).name)
         }
+        assertEquals(ReleaseChannel.Alpha, VersionPolicies.Common.channel("1.0-alpha.1"))
+        assertEquals(ReleaseChannel.Rc, VersionPolicies.Common.channel("1.0-RC1"))
+        assertEquals(ReleaseChannel.Release, VersionPolicies.Common.channel("1.0+beta"))
+        assertEquals(ReleaseChannel.Unknown, VersionPolicies.Common.channel("1.0-Preview"))
     }
 
-    @Test fun betaNumbersAndRevisionsDeliberatelyDifferByApplication() {
-        assertTrue(VersionPolicies.ShutUp.compare("1.0-Beta10", "1.0-Beta2")!! > 0)
+    @Test fun betaNumbersAndRevisionsDeliberatelyDifferFromLegacyApps() {
+        assertTrue(VersionPolicies.Common.compare("1.0-Beta10", "1.0-Beta2")!! > 0)
         assertTrue(legacySchedulerPolicy.compare("1.0-Beta10", "1.0-Beta2")!! > 0)
         assertEquals(0, legacyGlyphPolicy.compare("1.0-Beta10", "1.0-Beta2"))
-        assertTrue(VersionPolicies.ShutUp.compare("1.0-IntDev_rev10", "1.0-IntDev_rev2")!! > 0)
+        assertTrue(VersionPolicies.Common.compare("1.0-IntDev_rev10", "1.0-IntDev_rev2")!! > 0)
         assertEquals(0, legacySchedulerPolicy.compare("1.0-IntDev_rev10", "1.0-IntDev_rev2"))
         assertEquals(0, legacyGlyphPolicy.compare("1.0-IntDev_rev10", "1.0-IntDev_rev2"))
     }
 
-    @Test fun rcRankAndCompactVersionsAreNotSilentlyModernized() {
-        assertTrue(VersionPolicies.ShutUp.compare("1.0-RC1", "1.0-Beta1")!! > 0)
+    @Test fun rcRankAndCompactVersionsArePreserved() {
+        assertTrue(VersionPolicies.Common.compare("1.0-RC1", "1.0-Beta1")!! > 0)
         assertTrue(legacySchedulerPolicy.compare("1.0-RC1", "1.0-Beta1")!! < 0)
-        assertTrue(VersionPolicies.ShutUp.compare("100", "1.0.0")!! > 0)
+        assertTrue(VersionPolicies.Common.compare("100", "1.0.0")!! > 0)
         assertEquals(0, legacySchedulerPolicy.compare("100", "1.0.0"))
         assertEquals(0, legacyGlyphPolicy.compare("100", "1.0.0"))
     }
 
-    @Test fun metadataAliasesAndMalformedInputRetainLegacyBehavior() {
-        assertEquals(0, VersionPolicies.ShutUp.compare("v1.0-Release", "1.0-Stable"))
-        assertEquals(0, VersionPolicies.ShutUp.compare("1.0+build.10", "1.0+build.2"))
-        assertNull(VersionPolicies.ShutUp.compare("nightly", "1.0"))
-        assertNull(VersionPolicies.ShutUp.compare("v99999999999999999999999", "1"))
+    @Test fun metadataAliasesAndMalformedInputRetainCommonBehavior() {
+        assertEquals(0, VersionPolicies.Common.compare("v1.0-Release", "1.0-Stable"))
+        assertEquals(0, VersionPolicies.Common.compare("1.0+build.10", "1.0+build.2"))
+        assertNull(VersionPolicies.Common.compare("nightly", "1.0"))
+        assertNull(VersionPolicies.Common.compare("v99999999999999999999999", "1"))
         assertEquals(0, legacySchedulerPolicy.compare("nightly", ""))
-        assertEquals(ReleaseChannel.Unknown, VersionPolicies.ShutUp.channel("1.0+beta"))
+        assertEquals(ReleaseChannel.Release, VersionPolicies.Common.channel("1.0+beta"))
         assertEquals(ReleaseChannel.Beta, legacyGlyphPolicy.channel("1.0+beta"))
         assertEquals(ReleaseChannel.PreRelease, legacySchedulerPolicy.channel("1.0-Release", true))
     }

@@ -4,11 +4,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
-/** Parses release metadata only; this is not an APK verification API. */
+/** Parses GitHub Releases list metadata only; this is not an APK verification API. */
 object GitHubReleaseParser {
-    fun parse(repository: GitHubRepository, body: String, latest: Boolean = false, allowNameAsTag: Boolean = false): List<GitHubRelease> =
+    fun parse(repository: GitHubRepository, body: String): List<GitHubRelease> =
         try {
-            val array = if (latest) JSONArray().put(JSONObject(body)) else JSONArray(body)
+            val array = JSONArray(body)
             buildList {
                 for (index in 0 until array.length()) {
                     val json = array.getJSONObject(index)
@@ -16,9 +16,7 @@ object GitHubReleaseParser {
                     val id = json.getLong("id")
                     val url = json.getString("html_url")
                     require(id > 0 && repository.acceptsReleaseUrl(url))
-                    val tag = json.text("tag_name").trim().ifBlank {
-                        if (allowNameAsTag) json.text("name") else ""
-                    }
+                    val tag = json.text("tag_name").trim()
                     if (tag.isBlank()) continue
                     require(tag.length <= 512)
                     val notes = json.text("body")

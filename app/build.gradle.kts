@@ -44,27 +44,11 @@ android {
     }
 }
 
-val pyriteVersion = providers.gradleProperty("pyriteVersion").orNull
-if (pyriteVersion == null) {
-    // Check only when resolving demo dependencies. Gold/Elief publish independently.
-    val local = providers.gradleProperty("pyriteLocal").getOrElse("true").toBooleanStrict()
-    val snapshot = rootProject.file("../pyrite/build/repository/jp/linkserver/pyrite/0.1.0-SNAPSHOT")
-    configurations.configureEach {
-        resolutionStrategy.eachDependency {
-            if (requested.group == "jp.linkserver" && requested.name == "pyrite") {
-                check(local && snapshot.isDirectory) {
-                    "Run :pyrite:publishReleasePublicationToPyriteLocalRepository in ../pyrite or set -PpyriteVersion=<published SHA>."
-                }
-            }
-        }
-    }
-}
-
 dependencies {
     implementation(project(":elief"))
     implementation(project(":gold"))
-    implementation(if (pyriteVersion == null) "jp.linkserver:pyrite:0.1.0-SNAPSHOT"
-        else "com.github.Link2011-Act2:Pyrite:$pyriteVersion")
+    // Current public Pyrite API; only the demo opts into its Compose 1.12 / M3 beta baseline.
+    implementation(libs.pyrite)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

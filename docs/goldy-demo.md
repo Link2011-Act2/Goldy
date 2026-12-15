@@ -17,7 +17,7 @@
 
 ## 画面遷移
 
-予測型戻る対応のPyriteを使用します。ローカルでは隣の `../pyrite` で `./gradlew :pyrite:publishReleasePublicationToPyriteLocalRepository` を実行し、Goldyで `./gradlew :app:assembleDebug -PpyriteLocal=true` を実行します。デフォルトもこのローカル配布を使用します。対応版の公開後は `-PpyriteVersion=<公開済みコミットのSHA>` でJitPack版を選べます。
+デモはバージョンカタログで固定したPyriteをJitPackから取得します。隣接するPyriteのチェックアウトは不要です。
 
 システムから戻る進捗が届くと、共通のタブ・テーマ選択行を残してコンテンツ領域でプレビューします。通知詳細からはNotificationsへ、他のタブからはUI Showcaseへ、確定時だけ移動します。UI Showcaseでの戻る操作は従来どおりホストイベントを表示します。
 

@@ -9,7 +9,7 @@ activityCompose = "1.13.0"
 kotlin = "2.2.10"
 composeBom = "2026.02.01"
 demoCompose = "1.12.0"
-pyrite = "9c98d1974465e36956b5a93de246306ac0d0d4fe"
+pyrite = "c2cf22da79c430a1475d1e053a42fb4402c1687c"
 
 markwon = "4.6.2"
 material3Expressive = "1.5.0"

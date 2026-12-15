@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val demoTabs = listOf("UI Showcase", "Live Demo", "Update Demo", "Style reference", "Notifications")
+
 @Composable
 internal fun SampleApp(
     model: FixtureUpdateViewModel,
@@ -81,61 +83,66 @@ internal fun SampleApp(
         preferences.save(value)
     }
     val content: @Composable () -> Unit = {
-        Surface {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("UI Showcase", "Live Demo", "Update Demo", "Style reference", "Notifications").forEachIndexed { index, name ->
-                        FilterChip(destination.tab == index, { navigate(DemoDestination.entries[index]) }, { Text(name) })
+        Column(Modifier.fillMaxSize()) {
+            Surface {
+                Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        demoTabs.forEachIndexed { index, name ->
+                            FilterChip(destination.tab == index, { navigate(DemoDestination.entries[index]) }, { Text(name) })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(onClick = { stylePicker = true }, label = { Text("Style: ${appearance.style.label}") },
+                            modifier = Modifier.testTag("demo-style-picker"))
+                        FilterChip(appearance.dark, { changeAppearance(appearance.copy(dark = !appearance.dark)) }, { Text("Dark") })
+                        FilterChip(appearance.dynamic && appearance.style != DemoStyle.Nothing,
+                            { changeAppearance(appearance.copy(dynamic = !appearance.dynamic)) }, { Text("Dynamic") },
+                            enabled = Build.VERSION.SDK_INT >= 31 && appearance.style != DemoStyle.Nothing)
+                        FilterChip(appearance.customFont, { changeAppearance(appearance.copy(customFont = !appearance.customFont)) }, { Text("Custom font") })
                     }
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(onClick = { stylePicker = true }, label = { Text("Style: ${appearance.style.label}") },
-                        modifier = Modifier.testTag("demo-style-picker"))
-                    FilterChip(appearance.dark, { changeAppearance(appearance.copy(dark = !appearance.dark)) }, { Text("Dark") })
-                    FilterChip(appearance.dynamic && appearance.style != DemoStyle.Nothing,
-                        { changeAppearance(appearance.copy(dynamic = !appearance.dynamic)) }, { Text("Dynamic") },
-                        enabled = Build.VERSION.SDK_INT >= 31 && appearance.style != DemoStyle.Nothing)
-                    FilterChip(appearance.customFont, { changeAppearance(appearance.copy(customFont = !appearance.customFont)) }, { Text("Custom font") })
-                }
-                BackHandler(enabled = destination == DemoDestination.Showcase) {
-                    model.event = "Back requested by host"
-                }
-                val backTarget = destination.backTarget
-                PyriteScreenTransition(targetState = destination, direction = ::demoNavigationDirection,
-                    backTarget = backTarget, onBack = { DemoDestination.fromKey(routeKey).backTarget?.let(::navigate) },
-                    modifier = Modifier.weight(1f), contentKey = { it.key }) { screen ->
-                    Box(Modifier.fillMaxSize().testTag("demo-screen-${screen.key}")) {
-                        when (screen) {
-                            DemoDestination.Live -> live?.let { LiveDemoScreen(it, onOpenUrl) }
-                            DemoDestination.StyleReference -> StyleReferenceScreen { navigate(DemoDestination.Showcase) }
-                            DemoDestination.Notifications -> notifications?.let { model ->
-                                NotificationShowcase(model) { candidate ->
-                                    model.open(candidate)
-                                    navigate(DemoDestination.NotificationDetails)
+            }
+            val isRoot = destination == DemoDestination.Showcase
+            BackHandler(enabled = isRoot) {
+                model.event = "Back requested by host"
+            }
+            val backTarget = destination.backTarget
+            PyriteScreenTransition(targetState = destination, direction = ::demoNavigationDirection,
+                backTarget = backTarget, onBack = { DemoDestination.fromKey(routeKey).backTarget?.let(::navigate) },
+                isRoot = isRoot, recordingEnabled = destination.canBeBackTarget,
+                modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars),
+                contentKey = { it.key }) { screen ->
+                Box(Modifier.fillMaxSize().testTag("demo-screen-${screen.key}")) {
+                    when (screen) {
+                        DemoDestination.Live -> live?.let { LiveDemoScreen(it, onOpenUrl) }
+                        DemoDestination.StyleReference -> StyleReferenceScreen { navigate(DemoDestination.Showcase) }
+                        DemoDestination.Notifications -> notifications?.let { model ->
+                            NotificationShowcase(model) { candidate ->
+                                model.open(candidate)
+                                navigate(DemoDestination.NotificationDetails)
+                            }
+                        }
+                        DemoDestination.NotificationDetails -> notifications?.let {
+                            NotificationDetails(it) { navigate(DemoDestination.Notifications) }
+                        }
+                        DemoDestination.Update -> update?.let {
+                            UpdateDemoScreen(it, { navigate(DemoDestination.Showcase) }, onOpenUrl, onInstall, onPermission)
+                        }
+                        DemoDestination.Showcase -> Column {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                scenarioNames.forEachIndexed { index, label ->
+                                    FilterChip(model.scenario == index, { model.select(index) }, { Text(label) })
                                 }
                             }
-                            DemoDestination.NotificationDetails -> notifications?.let {
-                                NotificationDetails(it) { navigate(DemoDestination.Notifications) }
-                            }
-                            DemoDestination.Update -> update?.let {
-                                UpdateDemoScreen(it, { navigate(DemoDestination.Showcase) }, onOpenUrl, onInstall, onPermission)
-                            }
-                            DemoDestination.Showcase -> Column {
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    scenarioNames.forEachIndexed { index, label ->
-                                        FilterChip(model.scenario == index, { model.select(index) }, { Text(label) })
-                                    }
-                                }
-                                UpdateOverviewScreen(model.state,
-                                    onBack = { model.event = "Back requested by host" },
-                                    onOpenUrl = { model.event = "Host received link: " + it },
-                                    onAction = model::action, modifier = Modifier.weight(1f),
-                                    header = { Column {
-                                        Text("Goldy Demo · offline UI Showcase", style = MaterialTheme.typography.titleMedium)
-                                        Text(model.event, style = MaterialTheme.typography.labelMedium)
-                                    } })
-                            }
+                            UpdateOverviewScreen(model.state,
+                                onBack = { model.event = "Back requested by host" },
+                                onOpenUrl = { model.event = "Host received link: " + it },
+                                onAction = model::action, modifier = Modifier.weight(1f),
+                                header = { Column {
+                                    Text("Goldy Demo · offline UI Showcase", style = MaterialTheme.typography.titleMedium)
+                                    Text(model.event, style = MaterialTheme.typography.labelMedium)
+                                } })
                         }
                     }
                 }

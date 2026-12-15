@@ -40,6 +40,15 @@ class DemoNavigationScreenTest {
     }
 
     @Test fun predictiveBackFromUpdateOnlyReachesShowcaseOnCommit() {
+        checkUpdateBack()
+    }
+
+    @Test fun switchingBetweenLeavesRetainsShowcasePreview() {
+        go("Live Demo", "live")
+        checkUpdateBack()
+    }
+
+    private fun checkUpdateBack() {
         go("Update Demo", "update")
         val model = rule.activity.model
         val before = model.event

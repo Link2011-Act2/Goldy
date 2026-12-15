@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DemoNavigationTest {
+    @Test fun onlyBackDestinationsNeedRecording() {
+        val parents = DemoDestination.entries.mapNotNull { it.backTarget }.toSet()
+        assertEquals(parents, DemoDestination.entries.filter { it.canBeBackTarget }.toSet())
+    }
+
     @Test fun backRoutesOnlyLeaveShowcaseToTheHost() {
         assertNull(DemoDestination.Showcase.backTarget)
         assertEquals(DemoDestination.Notifications, DemoDestination.NotificationDetails.backTarget)

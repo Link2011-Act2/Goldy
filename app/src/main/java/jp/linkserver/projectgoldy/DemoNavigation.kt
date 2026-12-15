@@ -15,6 +15,9 @@ internal enum class DemoDestination(val key: String, val tab: Int) {
             Live, Update, StyleReference, Notifications -> Showcase
         }
 
+    val canBeBackTarget: Boolean
+        get() = this == Showcase || this == Notifications
+
     companion object {
         fun fromKey(key: String): DemoDestination = entries.firstOrNull { it.key == key } ?: Showcase
     }

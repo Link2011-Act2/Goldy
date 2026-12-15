@@ -110,9 +110,9 @@ CompositionLocalProvider(
 }
 ```
 
-Goldy Demo alone depends on public Pyrite SHA `508b1cf5131679fee7581acbc7ea55a365b6ff2c`. It uses real PyriteTheme/PyriteFonts and a 22dp card shape. M3E light bridges surfaceContainerLowest; M3E dark and Nothing use surfaceContainerHigh, matching Pyrite's card implementation. Nothing keeps Pyrite's monochrome primary and ignores Dynamic Color. A separate Style reference tab renders public Pyrite cards directly. The exclusive Style picker offers Material 3 Expressive (default), Nothing, and standard Material 3. Style, light/dark, dynamic-color preference and the custom-font choice persist in Demo-only settings. Nothing displays Dynamic as disabled/off without discarding the preference for the other styles.
+Only [Goldy Demo](goldy-demo.md) depends on Pyrite. It uses real PyriteTheme/PyriteFonts and a 22dp card shape. M3E light bridges surfaceContainerLowest; M3E dark and Nothing use surfaceContainerHigh, matching Pyrite's card implementation. Nothing keeps Pyrite's monochrome primary and ignores Dynamic Color. A separate Style reference tab renders public Pyrite cards directly. The exclusive Style picker offers Material 3 Expressive (default), Nothing, and standard Material 3. Style, light/dark, dynamic-color preference and the custom-font choice persist in Demo-only settings. Nothing displays Dynamic as disabled/off without discarding the preference for the other styles.
 
-Demo aligns its UI, tooling and test artifacts to Pyrite's Compose 1.12.0 / Material3 1.5.0-beta01. Elief keeps its existing BOM and stable Material3 1.4.0 baseline, adds only official Compose Animation, and does not depend on Pyrite. Public API compatibility and stable consumer verification are recorded separately in the style review.
+Demo aligns its UI, tooling and test artifacts to Pyrite's Compose 1.12.0 / Material3 1.5.0. Elief keeps its existing BOM and stable Material3 1.4.0 baseline, adds only official Compose Animation, and does not depend on Pyrite. Public API compatibility and stable consumer verification are recorded separately in the style review.
 
 ## Markdown trust boundary
 

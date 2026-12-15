@@ -97,14 +97,12 @@ internal fun SampleApp(
                         enabled = Build.VERSION.SDK_INT >= 31 && appearance.style != DemoStyle.Nothing)
                     FilterChip(appearance.customFont, { changeAppearance(appearance.copy(customFont = !appearance.customFont)) }, { Text("Custom font") })
                 }
-                BackHandler {
-                    when (destination) {
-                        DemoDestination.NotificationDetails -> navigate(DemoDestination.Notifications)
-                        DemoDestination.Showcase -> model.event = "Back requested by host"
-                        else -> navigate(DemoDestination.Showcase)
-                    }
+                BackHandler(enabled = destination == DemoDestination.Showcase) {
+                    model.event = "Back requested by host"
                 }
+                val backTarget = destination.backTarget
                 PyriteScreenTransition(targetState = destination, direction = ::demoNavigationDirection,
+                    backTarget = backTarget, onBack = { DemoDestination.fromKey(routeKey).backTarget?.let(::navigate) },
                     modifier = Modifier.weight(1f), contentKey = { it.key }) { screen ->
                     Box(Modifier.fillMaxSize().testTag("demo-screen-${screen.key}")) {
                         when (screen) {

@@ -1,6 +1,6 @@
 # Goldy Demo
 
-既存 `:app` を実行可能なDemoへ拡張しています。GoldはCore、EliefはCompose UIです。更新処理と表示には両モジュールの公開APIを使用します。Demoだけが公開Pyrite SHA `508b1cf5131679fee7581acbc7ea55a365b6ff2c` に依存し、実際のPyriteThemeを適用します。Gold/EliefにPyriteの依存はありません。JitPackの配布対象はGold/Eliefだけで、Demo APKは含みません。
+既存 `:app` を実行可能なDemoへ拡張しています。GoldはCore、EliefはCompose UIです。更新処理と表示には両モジュールの公開APIを使用します。DemoだけがPyriteに依存し、PyriteThemeを適用します。Gold/EliefにPyriteの依存はありません。JitPackの配布対象はGold/Eliefだけで、Demo APKは含みません。
 
 ## 画面
 
@@ -17,9 +17,13 @@
 
 ## 画面遷移
 
-Demoだけが既存Pyrite SHA `508b1cf5131679fee7581acbc7ea55a365b6ff2c` の公開 `PyriteScreenTransition` を使用します。全5タブとNotificationsの詳細画面を単一の遷移ホストで描画します。タブ順はUI Showcase → Live Demo → Update Demo → Style reference → Notificationsで、順方向はForward、逆はBackwardです。Notifications → 詳細はForward、詳細 → NotificationsはBackwardです。方向はPyriteから渡される実際のinitial/targetから決めるため、途中で別タブや戻る操作が入ってもグローバルな方向フラグを流用しません。
+予測型戻る対応のPyriteを使用します。ローカルでは隣の `../pyrite` で `./gradlew :pyrite:publishReleasePublicationToPyriteLocalRepository` を実行し、Goldyで `./gradlew :app:assembleDebug -PpyriteLocal=true` を実行します。デフォルトもこのローカル配布を使用します。対応版の公開後は `-PpyriteVersion=<公開済みコミットのSHA>` でJitPack版を選べます。
 
-幅の1/5の水平slide・fade・標準springはPyriteの実装をそのまま使用し、独自のduration/easingやNavigation Composeを追加しません。content lambdaの画面キーで描画し、Stringの安定キーをAnimatedContentとSaveableStateHolderに共有します。画面ごとのスクロール・展開・dialogなどのsaveable状態、ViewModelの選択・通信状態はタブ移動とActivity再生成を越えて保持します。戻る処理はホストに集約し、詳細コンポーネントはBackHandlerを登録しません。
+システムから戻る進捗が届くと、共通のタブ・テーマ選択行を残してコンテンツ領域でプレビューします。通知詳細からはNotificationsへ、他のタブからはUI Showcaseへ、確定時だけ移動します。UI Showcaseでの戻る操作は従来どおりホストイベントを表示します。
+
+DemoはPyriteの `PyriteScreenTransition` を使用します。全5タブとNotificationsの詳細画面を単一の遷移ホストで描画します。タブ順はUI Showcase → Live Demo → Update Demo → Style reference → Notificationsで、順方向はForward、逆はBackwardです。Notifications → 詳細はForward、詳細 → NotificationsはBackwardです。方向はPyriteから渡される実際のinitial/targetから決めるため、途中で別タブや戻る操作が入ってもグローバルな方向フラグを流用しません。
+
+タブやヘッダーの操作と進捗のない戻る操作では、幅の1/5の水平slide・fade・標準springはPyriteの実装をそのまま使用し、独自のduration/easingやNavigation Composeを追加しません。content lambdaの画面キーで描画し、Stringの安定キーをAnimatedContentとSaveableStateHolderに共有します。画面ごとのスクロール・展開・dialogなどのsaveable状態、ViewModelの選択・通信状態はタブ移動とActivity再生成を越えて保持します。戻る処理はホストに集約し、詳細コンポーネントはBackHandlerを登録しません。
 
 詳細で表示する候補はホストViewModelに固定し、戻る際にすぐ消さず退場アニメーション中も描画できるようにします。次の明示的な詳細選択時に置き換えます。これはメタデータだけで、APKやインストーラーの寿命管理には関わりません。Notificationsのfixture/storeは従来どおりプロセス内のみで、プロセス死亡後の候補・通信状態の復元は保証しません。Gold/Elief自体はPyriteにもDemoのナビゲーションにも依存しません。
 

@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DemoNavigationTest {
+    @Test fun backRoutesOnlyLeaveShowcaseToTheHost() {
+        assertNull(DemoDestination.Showcase.backTarget)
+        assertEquals(DemoDestination.Notifications, DemoDestination.NotificationDetails.backTarget)
+        listOf(DemoDestination.Live, DemoDestination.Update, DemoDestination.StyleReference,
+            DemoDestination.Notifications).forEach {
+            assertEquals(DemoDestination.Showcase, it.backTarget)
+        }
+    }
+
     @Test fun savedKeysAreUniqueAndRestoreEveryDestination() {
         assertEquals(6, DemoDestination.entries.map { it.key }.toSet().size)
         DemoDestination.entries.forEach { assertEquals(it, DemoDestination.fromKey(it.key)) }

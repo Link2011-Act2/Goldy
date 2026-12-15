@@ -8,6 +8,13 @@ internal enum class DemoDestination(val key: String, val tab: Int) {
     StyleReference("style-reference", 3), Notifications("notifications", 4),
     NotificationDetails("notification-details", 4);
 
+    val backTarget: DemoDestination?
+        get() = when (this) {
+            Showcase -> null
+            NotificationDetails -> Notifications
+            Live, Update, StyleReference, Notifications -> Showcase
+        }
+
     companion object {
         fun fromKey(key: String): DemoDestination = entries.firstOrNull { it.key == key } ?: Showcase
     }

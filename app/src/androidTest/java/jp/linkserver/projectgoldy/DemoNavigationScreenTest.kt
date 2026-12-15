@@ -1,6 +1,8 @@
 package jp.linkserver.projectgoldy
 
 import android.graphics.Bitmap
+import android.os.Build
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,6 +37,35 @@ class DemoNavigationScreenTest {
             rule.mainClock.autoAdvance = true
         }
         rule.onNodeWithTag("demo-screen-$key").assertIsDisplayed()
+    }
+
+    @Test fun predictiveBackFromUpdateOnlyReachesShowcaseOnCommit() {
+        go("Update Demo", "update")
+        val model = rule.activity.model
+        val before = model.event
+        val dispatcher = rule.activity.onBackPressedDispatcher
+        fun screenWidth() = rule.onNodeWithTag("demo-screen-update").fetchSemanticsNode().boundsInRoot.width
+        val width = screenWidth()
+        fun preview() {
+            rule.runOnIdle {
+                dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
+                dispatcher.dispatchOnBackProgressed(BackEventCompat(240f, 330f, 0.6f, BackEventCompat.EDGE_LEFT))
+            }
+            rule.onNodeWithText("Update Demo").assertIsSelected()
+            if (Build.VERSION.SDK_INT >= 34) assertTrue(screenWidth() < width)
+        }
+
+        preview()
+        rule.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        rule.onNodeWithTag("demo-screen-update").assertIsDisplayed()
+        assertEquals(width, screenWidth(), 1f)
+        preview()
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        rule.onNodeWithTag("demo-screen-showcase").assertIsDisplayed()
+        assertEquals(before, model.event)
+        assertEquals(0, model.downloadStarts)
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        rule.runOnIdle { assertEquals("Back requested by host", model.event) }
     }
 
     @Test fun allTabsUseTheSameHostAndSlideInBothDirections() {
